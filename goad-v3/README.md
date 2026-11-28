@@ -223,7 +223,7 @@ Logon types trong event ID 4624
 | `SeEnableDelegationPrivilege` | Cấu hình delegation |
 | `SeTcbPrivilege` | Act as part of the operating system |
 
-## 1.4. Domain, trust, GC và replication
+## 1.5. Domain, trust, GC và replication
 
 ```text
 Forest: sevenkingdoms.local
@@ -279,7 +279,7 @@ Forest: sevenkingdoms.local
 > **Kerberoasting nhắm vào đâu:** bất kỳ account nào có SPN và dùng password yếu (mã hóa RC4). Computer account cũng có SPN nhưng password machine rất mạnh, nên thực tế ưu tiên user service account.
 > 
 
-### **1.7 Authentication ≠ Authorization ≠ Audit**
+## 1.7. Authentication ≠ Authorization ≠ Audit
 
 | Câu hỏi | Cơ chế | Ví dụ thất bại |
 | --- | --- | --- |
@@ -293,7 +293,7 @@ Một lỗi phổ biến khi đọc tài liệu tấn công là chỉ nhìn **l
 - `certipy req -upn administrator` không "forge" cert; nó yêu cầu CA ký cert với SAN do client cung cấp.
 - `Rubeus s4u` không "đánh cắp" TGT; nó dùng **S4U2Self/S4U2Proxy** để xin service ticket thay mặt user.
 
-# 2. **Kerberos — xác thực, vé, PAC và delegation**
+# 2. Kerberos — xác thực, vé, PAC và delegation
 
 Kerberos là giao thức xác thực mặc định của AD. Điểm cốt lõi: **client không gửi password đến service**. Client chứng minh identity với KDC, nhận một **ticket** (vé), rồi dùng ticket để chứng minh với service.
 
@@ -346,7 +346,7 @@ Kerberos là giao thức xác thực mặc định của AD. Điểm cốt lõi:
 
 **Điểm cực kỳ quan trọng:** service không cần biết password của client. Service chỉ cần khóa của chính nó để giải mã `enc-part`, lấy session key, rồi dùng session key kiểm tra authenticator. Đây là lý do ticket có thể bị **forge** nếu khóa của service hoặc `krbtgt` bị lộ.
 
-#### 2.2 AS exchange - lấy TGT
+## 2.2. AS exchange — lấy TGT
 
 Mục tiêu: chứng minh identity với KDC và nhận TGT.
 
@@ -457,7 +457,7 @@ Khi tài khoản bật thuộc tính `DONT_REQ_PREAUTH`:
 - Alert 4768 `PreAuthType=0`.
 - Không dùng account no-preauth trừ dịch vụ đặc biệt.
 
-#### 2.3. **Kerberoasting — lấy service ticket để crack service account**
+## 2.3. Kerberoasting — lấy service ticket để crack service account
 
 **Điều kiện:** bất kỳ user domain đã xác thực nào cũng có thể yêu cầu TGS cho một SPN. Không cần quyền đặc biệt.
 
@@ -514,9 +514,9 @@ Attacker (đã có TGT)                       KDC (TGS)
 - Kerberoasting: crack **service ticket** (TGS-REP), điều kiện có SPN + user hợp lệ.
 - Cả hai đều offline, không lockout; khác event (4768 vs 4769) và hash format.
 
-#### 2.4. **Golden Ticket, Silver Ticket và SID History**
+## 2.4. Golden Ticket, Silver Ticket và SID History
 
-#### **Golden Ticket**
+### Golden Ticket
 
 **Cần:** khóa `krbtgt` (NT hash/AES key).
 
@@ -536,7 +536,7 @@ Attacker (đã có TGT)                       KDC (TGS)
 - 4624 type 3/10 với user bất thường; 4672 special privileges.
 - Không có 4768 trong khoảng thời gian tương ứng.
 
-#### **Silver Ticket**
+### Silver Ticket
 
 **Cần:** khóa của service account (NT hash/AES key).
 
@@ -554,7 +554,7 @@ Attacker (đã có TGT)                       KDC (TGS)
 - 4769 vắng mặt; 4624 type 3 với Kerberos.
 - Sysmon 3/5145 trên target; không có TGS request tương ứng.
 
-#### **SID History**
+### SID History
 
 **Cơ chế:** thuộc tính `sIDHistory` chứa SID cũ (khi migrate domain). Trong PAC, các SID này nằm ở `ExtraSids`. Token của user sẽ có thêm quyền từ SID cũ.
 
@@ -571,9 +571,9 @@ Attacker (đã có TGT)                       KDC (TGS)
 - Giám sát `sIDHistory` khác rỗng; migration xong nên xóa.
 - Protected Users / tiering.
 
-### 2.5. PKINIT
+## 2.5. PKINIT
 
-### AD CS ESC1 và PKINIT
+### 2.5.1. AD CS ESC1 và PKINIT
 
 **PKINIT (Public Key Cryptography for Initial Authentication)** là phần mở rộng của giao thức xác thực Kerberos, cho phép người dùng xác thực với hệ thống bằng **certificate và cặp khóa công khai/khóa bí mật** thay vì sử dụng mật khẩu theo cơ chế Kerberos thông thường.
 
@@ -590,7 +590,7 @@ Trong Kerberos thông thường, bước xác thực ban đầu (**AS-REQ**) d�
 > **Điểm quan trọng:** ESC1 không phải là lỗ hổng nằm trong PKINIT. **ESC1 là bước giúp attacker có được certificate mang identity của tài khoản mục tiêu; PKINIT là cơ chế sau đó được sử dụng để biến certificate này thành phương thức xác thực Kerberos.**
 > 
 
-### 2.6. **Shadow Credentials**
+## 2.6. Shadow Credentials
 
 **Thuộc tính:** `msDS-KeyCredentialLink` trên user/computer. Đây là cơ chế “Key Trust” của Windows Hello for Business: lưu public key của một credential.
 
@@ -614,7 +614,7 @@ KeyCredential
 4. Gửi AS-REQ PKINIT với cert tự ký; KDC map key credential → victim.
 5. Nhận TGT của victim.
 
-### **2.7 Artifact Kerberos — bảng tra nhanh**
+## 2.7. Artifact Kerberos — bảng tra nhanh
 
 | Event | Tên | Field quan trọng | Dùng để phát hiện |
 | --- | --- | --- | --- |
@@ -761,7 +761,7 @@ Hardening: đặt `ms-DS-MachineAccountQuota = 0` (không ai tự join máy đư
 | Cần TGT của user? | có (nguyên TGT) | tùy — protocol transition thì không | không — S4U2Self tự tạo bằng chứng |
 | Vết để lại | không có event đặc trưng | TransitedServices + 5136 khi sửa | 5136 trên thuộc tính + máy mới join |
 
-### Bảng tra nhanh — phần Kerberos còn lại
+## 2.11. Bảng tra nhanh — phần Kerberos còn lại
 
 | Log / trường | Nghĩa của nó |
 | --- | --- |
