@@ -20,7 +20,7 @@
 
 # Tổng quan
 
-```text
+````markdowntext
 ┌─────────────────────────────────────────────────────────────┐
 │ 1. AUTHENTICATION — "Anh là ai?"                            │
 │    Kerberos / NTLM / PKINIT / TLS / SQL login / RDP NLA     │
@@ -32,7 +32,7 @@
 │ 3. AUDIT — "Ai đã thấy?"                                    │
 │    Security log, SACL, Sysmon, PowerShell, IIS, SQL, GPO    │
 └─────────────────────────────────────────────────────────────┘
-```
+````
 
 | Kỹ thuật | Lớp bị bẻ gãy | Bản chất |
 | --- | --- | --- |
