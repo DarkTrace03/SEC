@@ -20,7 +20,6 @@
 
 # Tổng quan
 
-```markdown
 ```text
 ┌─────────────────────────────────────────────────────────────┐
 │ 1. AUTHENTICATION — "Anh là ai?"                            │
@@ -33,7 +32,6 @@
 │ 3. AUDIT — "Ai đã thấy?"                                    │
 │    Security log, SACL, Sysmon, PowerShell, IIS, SQL, GPO    │
 └─────────────────────────────────────────────────────────────┘
-```
 ```
 
 | Kỹ thuật | Lớp bị bẻ gãy | Bản chất |
@@ -293,7 +291,7 @@ Kerberos là giao thức xác thực mặc định của AD. Điểm cốt lõi:
 
 ## 2.1. Thành phần và cấu trúc vé
 
-![image.png](image.png)
+![img-01.png](images/img-01.png)
 
 **Bước 1:** User cấp username, password và domain name cho máy client.
 
@@ -309,7 +307,7 @@ Kerberos là giao thức xác thực mặc định của AD. Điểm cốt lõi:
 
 **Bước 7:** Nếu Client cần truy cập vào một Server/service khác, nó sẽ gửi ticket gốc (TGT) tới KDC + yêu cầu truy cập tài nguyên mới.
 
-![image.png](image%201.png)
+![img-02.png](images/img-02.png)
 
 **Bước 8.** Thằng KDC sẽ decrypt ticket bằng key của nó (thông qua ticket thì KDC có thể verify được rằng user’s identity đã được confirm trước đó).
 
@@ -408,7 +406,7 @@ Phần tiếp theo sẽ đi vào tấn công AS-REP Roasting trong môi trườn
 
 Trước tiên ở máy DC target, chọn user bất kỳ và tick chọn option “Do not require Kerberos preauthentication”.
 
-![image.png](image%202.png)
+![img-03.png](images/img-03.png)
 
 | Phần | Mã hóa bằng | Nội dung |
 | --- | --- | --- |
@@ -420,7 +418,7 @@ Client giải mã `enc-part` bằng khóa của mình, lấy session key, lưu
 > **Vì sao AS-REP có thể bị crack offline:** AS-REP `enc-part` được mã hóa bằng khóa dẫn xuất từ password user. Kẻ tấn công có AS-REP có thể thử password offline, không tương tác với DC, không bị lockout.
 > 
 
-![image.png](image%203.png)
+![img-04.png](images/img-04.png)
 
 Khi tài khoản bật thuộc tính `DONT_REQ_PREAUTH`:
 
@@ -678,7 +676,7 @@ Bài toán ủy quyền có ba mức "lỏng" trong AD, và mỗi mức lỏng s
 
 Cấu hình: bật tùy chọn "Trust this computer for delegation to any service" (cờ `TRUSTED_FOR_DELEGATION` trong `userAccountControl`).
 
-![image.png](image%204.png)
+![img-05.png](images/img-05.png)
 
 1. User xác thực với KDC bằng cách gửi một request được mã hóa với thông tin xác thực. KDC xác minh danh tính của họ và gửi lại cho người dùng 1 TGT ticket.
 2. User nhận được TGT Ticket và gửi lại KDC để yêu cầu Service ticket cho một dịch vụ cụ thể, ví dụ Web Service. KDC sẽ kiểm tra TGT có hợp hệ hay không và gửi lại Service ticket (TGS) cho dịch vụ được yêu cầu.
@@ -779,9 +777,9 @@ Chuyện xảy ra giữa client và server có ba bước:
 2. CHALLENGE: server thả ra một chuỗi ngẫu nhiên 8 byte — "chứng minh anh biết password bằng cách tính gì đó từ chuỗi này".
 3. AUTHENTICATE: client trả về một response tính từ NT hash + challenge.
 
-![image.png](image%205.png)
+![img-06.png](images/img-06.png)
 
-![image.png](image%206.png)
+![img-07.png](images/img-07.png)
 
 NTLM được sinh ra để **chống replay** — bắt gói tin xong phát lại sau — **bằng challenge ngẫu nhiên** khiến response của lần này không dùng lại được cho lần khác. Nhưng nó không chống relay: response vẫn hợp lệ nếu attacker chuyển nó đi đúng chỗ, đúng lúc.
 
@@ -886,19 +884,19 @@ Khi PtH tạo phiên đăng nhập giả để chèn hash, log sẽ có một đ
 
 **Dấu hiệu detection**
 
-![image.png](image%207.png)
+![img-08.png](images/img-08.png)
 
 Có thể sử dụng sysmon để theo dõi sự truy cập tới tiến trình lsass.exe của các tiến trình khác (Sysmon event id 10) từ đó xác định hành vi nào là nguy hiểm dựa trên tiến trình thực thi, tần suất thực thi,… với GrantedAcess: 0x1FFFFF (full)
 
-![image.png](image%208.png)
+![img-09.png](images/img-09.png)
 
 Một số công cụ khi dump bộ nhớ của lsass.exe sẽ tạo ra các file lsass.dmp trong thư mục %temp% hoặc %windows%\temp. Sự kiện này cũng có thể được phát hiện bởi sysmon event id 11.
 
-![image.png](image%209.png)
+![img-10.png](images/img-10.png)
 
 Cơ sở dữ liệu SAM có thể truy xuất được từ registry với quyền administrator, hành vi này sẽ được ghi lại bởi event id 4656 khi thiết lập cấu hình audit cho khóa registry HKLM\SAM.
 
-![image.png](image%2010.png)
+![img-11.png](images/img-11.png)
 
 Có một lỗ hổng cho phép kẻ tấn công truy cập dữ liệu từ SAM thông qua VoulumeShadowCopy. Với lỗ hổng này, kẻ tấn công có thể thực hiện trích xuất NTLM hash từ tài khoản thường sau đó dùng Pth để leo thang lên quyền Admin hoặc System. Sự kiện này có thể phát hiện bằng việc cấu hình audit cho tập tin %Systemroot%\system32\config\SAM.
 
@@ -1032,7 +1030,7 @@ Trong trường hợp bình thường, các thao tác replication giữa các Do
 Account Name: DC01$
 Account Domain: CONTOSO
 
-![image.png](image%2011.png)
+![img-12.png](images/img-12.png)
 
 Blind spot lớn ở đây: bản ghi "ai vừa truy cập object" chỉ được ghi nếu SACL trên object đó yêu cầu ghi. Nếu SACL trống, bạn thấy hậu quả (password bị đổi, logon lạ) nhưng không thấy hành vi replication nào — động cơ đã chạy và rời đi mà không để dấu ở nơi bạn đang nhìn.
 
