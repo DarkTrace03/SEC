@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.env
+.env.*
+!.env.example
+*.spl
+dist/
+
+# Runtime deployment backups: keep out of Git
+backups/
