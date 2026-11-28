@@ -28,6 +28,7 @@ Remote service access
 .
 ├── README.md
 ├── lab/                        # walkthrough theo thứ tự
+│   ├── 00-full-walkthrough.md  # bản tổng hợp cả 14 phần
 │   ├── 01-tong-quan-va-kien-truc.md
 │   ├── 02-dung-domain-controller.md
 │   ├── 03-join-ws01-va-tao-spn.md
