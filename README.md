@@ -122,12 +122,14 @@ RID quan trọng:
 
 Mỗi object AD có một `nTSecurityDescriptor`  
 
+```text
 SECURITY_DESCRIPTOR
 ├── Owner SID          : ai sở hữu object
 ├── Group SID          : group chính (ít dùng trong AD)
 ├── SACL               : audit ACE — "ghi log khi ai làm gì"
 ├── DACL               : access ACE — "ai được làm gì"
 └── Control flags      : inheritance, protection,...
+```
 
 **DACL** là danh sách **ACE** (Access Control Entry). Mỗi ACE trả lời:
 
@@ -160,6 +162,7 @@ Nhiều quyền AD không phải bit đơn giản mà con là control access rig
 
 Sau khi xác thực thành công, Windows tạo một access token gắn với logon session
 
+```text
 ACCESS_TOKEN
 ├── User SID
 ├── Group SIDs (kể cả SID history / ExtraSids)
@@ -168,6 +171,7 @@ ACCESS_TOKEN
 ├── Logon SID + Session ID
 ├── Token type (Primary / Impersonation)
 └── Linked token (UAC elevation)
+```
 
 Token là thứ được kiểm tra tuy truiy cập một object, KHÔNG PHẢI là username trong evnetlog và là các SID trong token
 
@@ -221,6 +225,7 @@ Logon types trong event ID 4624
 
 ## 1.4. Domain, trust, GC và replication
 
+```text
 Forest: sevenkingdoms.local
 ├── Domain: sevenkingdoms.local (forest root)
 │   ├── DC01: KDC, LDAP, DNS, GC, ADCS
@@ -228,6 +233,7 @@ Forest: sevenkingdoms.local
 └── Domain: north.sevenkingdoms.local (child)
 ├── DC02: KDC, LDAP, DNS, GC
 └── krbtgt (khóa ký TGT của north)
+```
 
 | Thành phần | Vai trò |
 | --- | --- |
