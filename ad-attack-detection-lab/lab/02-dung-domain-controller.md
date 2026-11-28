@@ -1,4 +1,4 @@
-## 3. Dựng Domain Controller
+# Dựng Domain Controller
 
 Trên DC01 (PowerShell chạy bằng Administrator):
 
@@ -26,7 +26,7 @@ Get-ADDomainController
 Resolve-DnsName lab.local
 ipconfig /all
 ```
-![alt text](image-1.png)
+![alt text](../images/image-1.png)
 
 Tạo OU và các tài khoản lab:
 
@@ -46,5 +46,3 @@ New-ADUser admin01 -SamAccountName admin01 -UserPrincipalName admin01@lab.local 
 Add-ADGroupMember "Domain Admins" admin01
 Get-ADUser -Filter * -Properties ServicePrincipalName | Format-Table SamAccountName,Enabled
 ```
-
----

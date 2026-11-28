@@ -1,4 +1,4 @@
-## 4. Join WS01 và tạo SPN
+# Join WS01 và tạo SPN
 
 Trên WS01:
 
@@ -23,7 +23,7 @@ Trên WS01, tạo quyền local có chủ ý:
 Add-LocalGroupMember -Group "Administrators" -Member "LAB\svc_web"
 Get-LocalGroupMember Administrators
 ```
-![alt text](image-2.png)
+![alt text](../images/image-2.png)
 
 Kiểm tra Kerberos:
 
@@ -33,5 +33,3 @@ klist purge
 klist
 w32tm /query /status
 ```
-
----

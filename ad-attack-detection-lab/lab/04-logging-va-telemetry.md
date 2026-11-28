@@ -1,6 +1,6 @@
-## 5. Logging và telemetry
+# Logging và telemetry
 
-### 5.1 Windows Audit Policy
+## 1. Windows Audit Policy
 
 Trên DC01:
 
@@ -18,7 +18,7 @@ auditpol /get /category:*
 Bật command line cho Event 4688 bằng Group Policy:  
 `Computer Configuration → Administrative Templates → System → Audit Process Creation → Include command line...`
 
-### 5.2 Sysmon trên WS01
+## 2. Sysmon trên WS01
 
 ```cmd
 Sysmon64.exe -accepteula -i

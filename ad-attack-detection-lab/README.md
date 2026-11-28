@@ -27,19 +27,25 @@ Remote service access
 ```text
 .
 ├── README.md
-├── docs/
-│   ├── detection-engineering.md
-│   └── attack-chain.md
-├── lab/
-│   ├── 01-ad-setup.md
-│   ├── 02-workstation-and-spn.md
-│   ├── 03-logging-and-telemetry.md
-│   └── 04-attack-phases.md
+├── lab/                        # walkthrough theo thứ tự
+│   ├── 01-tong-quan-va-kien-truc.md
+│   ├── 02-dung-domain-controller.md
+│   ├── 03-join-ws01-va-tao-spn.md
+│   ├── 04-logging-va-telemetry.md
+│   ├── 05-phase-1-recon-va-enumeration.md
+│   ├── 06-phase-2-kerberoasting.md
+│   ├── 07-phase-3-service-account-va-lateral-movement.md
+│   ├── 08-phase-4-credential-access-lsass.md
+│   ├── 09-phase-5-dcsync.md
+│   ├── 10-pass-the-hash-overpass-ptt.md
+│   ├── 11-phase-6-golden-ticket.md
+│   ├── 12-correlation-rule-de-xuat.md
+│   ├── 13-soc-triage-checklist.md
+│   └── 14-mapping-attack-va-event.md
 ├── detections/
 │   ├── sigma/windows/
 │   └── splunk/
-├── evidence/
-└── scripts/
+└── images/
 ```
 
 ## Lab architecture
