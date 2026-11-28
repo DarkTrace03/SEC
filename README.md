@@ -9,5 +9,4 @@ Monorepo gộp từ các lab/threat-hunting repo riêng lẻ.
 | [`detection-as-code-cicd/`](./detection-as-code-cicd) | Detection-as-code CI/CD pipeline |
 | [`goad-v3/`](./goad-v3) | Game of Active Directory (GOAD) v3 lab |
 
-Repo gốc tương ứng vẫn được giữ nguyên trên GitHub; mỗi thư mục ở đây
-giữ trọn lịch sử commit của repo gốc (merge bằng `git subtree`).
+
