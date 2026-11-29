@@ -18,7 +18,7 @@
 - 12. Phụ lục — thuật ngữ & checklist
 ```
 
-# Tổng quan
+# 0. Tổng quan
 
 ````markdown
 ```text
@@ -48,14 +48,14 @@
 | GPO abuse | Authorization + execution | Sửa GPO để chạy code SYSTEM trên máy khác |
 | SYSVOL credential | Credential storage | Password nằm trong file/script/description |
 
-⇒ Một kỹ thuật tấn công thường bẻ gãy 1 trong 3 lớp hoặc lợi dung khoảng trống giữa chúng
+⇒ Một kỹ thuật tấn công thường bẻ gãy 1 trong 3 lớp hoặc lợi dụng khoảng trống giữa chúng
 
-### **Bản đồ giao thức → kỹ thuật**
+## Bản đồ giao thức → kỹ thuật
 
 | Giao thức | Credential được dùng | Kỹ thuật tiêu biểu | Artifact chính |
 | --- | --- | --- | --- |
-| Kerberos | Password/hash → TGT → service ticket | AS-REP, Kerberoasting, Golden/Silver, delegation, SID history | 4768, 4769, 4770 (gia hạn TGS), 4771 (Kerberos Pre-Authentication thất bại và KDC từ chối cấp vé TGT), 5136 (modify attritube AD) |
-| NTLM | NT hash / challenge-response | Relay, poisoning, pass-the-hash, overpass-the-hash | 4624, 4625, 4776 (xác thực user trên AD sd NTLM), Sysmon 3 |
+| Kerberos | Password/hash → TGT → service ticket | AS-REP, Kerberoasting, Golden/Silver, delegation, SID history | 4768, 4769, 4770 (gia hạn TGS), 4771 (Kerberos Pre-Authentication thất bại và KDC từ chối cấp vé TGT), 5136 (modify attribute AD) |
+| NTLM | NT hash / challenge-response | Relay, poisoning, pass-the-hash, overpass-the-hash | 4624, 4625, 4776 (xác thực user trên AD sử dụng NTLM), Sysmon 3 |
 | LDAP | Simple bind / SASL / GSSAPI | Anonymous bind, ACL recon, DCSync preparation | 4662, 5136, 1644 |
 | SMB | NTLM/Kerberos, guest/anonymous | PsExec, share access, relay, PtH | 5140, 5145, 7045, 4688 |
 | RPC | NTLM/Kerberos, RPC auth level | SCM/registry/SAM abuse | 4624 type 3, 7045 |
@@ -63,21 +63,21 @@
 | RDP | NLA/CredSSP, NTLM/Kerberos | RDP login, Restricted Admin, session hijack | 4624 type 10, 1149, 21/22/25 |
 | HTTP/IIS | Anonymous / Windows auth | Web shell, upload, NTLM relay to ADCS | IIS log, 4688, 5145 |
 | WinRM | Kerberos/NTLM/Basic | Remote PowerShell | 4624, 4688, 4103/4104 |
-| PKI/ADCS | Certificate + private key | ESC1, ESC8, PKINIT, Shadow Credentials | 4886 (yc cấp cc ADCS)/4887 (yc cấp cc được phê duyệt và cấp), 4768 PKINIT, 5136 |
+| PKI/ADCS | Certificate + private key | ESC1, ESC8, PKINIT, Shadow Credentials | 4886 (yêu cầu cấp chứng chỉ ADCS)/4887 (yêu cầu được phê duyệt và cấp), 4768 PKINIT, 5136 |
 
 # 1. Nền tảng danh tính và xác thực trong AD
 
-## 1.1. **Principal, SID và các định danh**
+## 1.1. Principal, SID và các định danh
 
 Trong AD, mọi thứ có thể được cấp quyền đều là một **security principal**
 
 | Loại | Ví dụ | Định danh chính |
 | --- | --- | --- |
-| User | `jon.snow` | `objectSid` + `sAMAccountName` |
-| Computer | `DC01$` | `objectSid` + `dNSHostName` |
-| Group | `Domain Admins` | `objectSid` + `sAMAccountName` |
-| Service account | `sql_svc`, `gMSA_SQL$` | `objectSid` + SPN + password/key |
-| Trust | `NORTH` | `trustedDomainName` + trust key |
+| User | `jon.snow` | `objectSid` + `sAMAccountName` |
+| Computer | `DC01$` | `objectSid` + `dNSHostName` |
+| Group | `Domain Admins` | `objectSid` + `sAMAccountName` |
+| Service account | `sql_svc`, `gMSA_SQL$` | `objectSid` + SPN + password/key |
+| Trust | `NORTH` | `trustedDomainName` + trust key |
 
 Các định danh hay gặp:
 
@@ -90,13 +90,17 @@ objectSid         : S-1-5-21-<domain>-<RID>
 servicePrincipalName : HTTP/thewall.north.sevenkingdoms.local
 ```
 
-**SID** là thứ thực sự được dùng trong token và ACE. Domain SID có dạng:
+**SID** là thứ thực sự được dùng trong token và ACE. Domain SID có dạng:
 
 ```
 S-1-5-21-<domain1>-<domain2>-<domain3>-<RID>
 ```
 
 RID quan trọng:
+
+RID của domain nằm dưới `S-1-5-21-<domain>`; các nhóm BUILTIN (Administrators, Operators...) nằm dưới **S-1-5-32** — hai không gian khác nhau, đừng trộn:
+
+**Domain (S-1-5-21-...):**
 
 | RID | Principal |
 | --- | --- |
@@ -107,20 +111,27 @@ RID quan trọng:
 | 514 | Domain Guests |
 | 515 | Domain Computers |
 | 516 | Domain Controllers |
+| 518 | Schema Admins |
 | 519 | Enterprise Admins |
-| 544 | Administrators (local) |
+| 520 | Group Policy Creator Owners |
+| 525 | Protected Users |
+| 526 | Key Admins |
+| 527 | Enterprise Key Admins |
+
+**BUILTIN (S-1-5-32-...) — nhóm cục bộ trên từng máy:**
+
+| RID | Principal |
+| --- | --- |
+| 544 | Administrators |
 | 548 | Account Operators |
 | 549 | Server Operators |
 | 550 | Print Operators |
 | 551 | Backup Operators |
 | 552 | Replicator |
-| 525 | Protected Users |
-| 526 | Key Admins |
-| 527 | Enterprise Key Admins |
 
 ## 1.2. Security descriptor, DACL và ACE
 
-Mỗi object AD có một `nTSecurityDescriptor`  
+Mỗi object AD có một `nTSecurityDescriptor`  
 
 ```text
 SECURITY_DESCRIPTOR
@@ -131,7 +142,7 @@ SECURITY_DESCRIPTOR
 └── Control flags      : inheritance, protection,...
 ```
 
-**DACL** là danh sách **ACE** (Access Control Entry). Mỗi ACE trả lời:
+**DACL** là danh sách **ACE** (Access Control Entry). Mỗi ACE trả lời:
 
 ```
 WHO     + WHAT (access mask / extended right) + ALLOW/DENY + INHERITANCE
@@ -145,9 +156,9 @@ WHO     + WHAT (access mask / extended right) + ALLOW/DENY + INHERITANCE
 | `ACCESS_DENIED_OBJECT_ACE` | Từ chối trên property/extended right cụ thể |
 | `SYSTEM_AUDIT_ACE` | ACE trong SACL, dùng để audit |
 
-## 1.3. **Extended rights — quyền "đặc biệt" không nằm trong access mask**
+## 1.3. Extended rights — quyền "đặc biệt" không nằm trong access mask
 
-Nhiều quyền AD không phải bit đơn giản mà con là control access right có **GUID** riêng
+Nhiều quyền AD không phải bit đơn giản mà là control access right có **GUID** riêng
 
 | Tên | GUID | Cho phép |
 | --- | --- | --- |
@@ -155,8 +166,8 @@ Nhiều quyền AD không phải bit đơn giản mà con là control access rig
 | `DS-Replication-Get-Changes` | `1131f6aa-9c07-11d1-f79f-00c04fc2dcd2` | Kéo replication thay đổi |
 | `DS-Replication-Get-Changes-All` | `1131f6ad-9c07-11d1-f79f-00c04fc2dcd2` | Kéo cả secret (DCSync) |
 | `DS-Replication-Get-Changes-In-Filtered-Set` | `89e95b76-444d-4c62-991a-0facbeda640c` | Replication filtered set |
-| `Self-Membership` | (control access right trên `member`) | Tự thêm mình vào group |
-| `WriteMember` / `AddMember` | (property right trên `member`) | Thêm/xóa member |
+| `Self-Membership` | (control access right trên `member`) | Tự thêm mình vào group |
+| `WriteMember` / `AddMember` | (property right trên `member`) | Thêm/xóa member |
 
 ## 1.4. Token, login session và LSASS
 
@@ -173,7 +184,7 @@ ACCESS_TOKEN
 └── Linked token (UAC elevation)
 ```
 
-Token là thứ được kiểm tra tuy truiy cập một object, KHÔNG PHẢI là username trong evnetlog và là các SID trong token
+Token là thứ được kiểm tra khi truy cập một object, KHÔNG PHẢI username trong eventlog — quyền đến từ các SID trong token
 
 Logon types trong event ID 4624
 
@@ -189,25 +200,25 @@ Logon types trong event ID 4624
 | 10 | RemoteInteractive | RDP |
 | 11 | CachedInteractive | Logon bằng cached credential |
 
-**Các giá trị phổ biến của "Logon Process"**
+**Các giá trị phổ biến của trường "Logon Process" trong 4624** — lưu ý phân biệt: `LogonProcessName` là *tiến trình/nguồn tạo phiên đăng nhập*, còn `AuthenticationPackageName` (Negotiate / Kerberos / NTLM) là *gói xác thực* mà Negotiate chọn. Đây là hai trường khác nhau, đừng trộn:
 
-- **`User32`** *(hoặc UserInit / Winlogon)*: Thường xuất hiện trong các phiên đăng nhập tương tác cục bộ (Interactive - Logon Type 2) hoặc Remote Desktop (RemoteInteractive - Logon Type 10), do người dùng thao tác trực tiếp trên màn hình hoặc qua giao diện đồ họa. [[1](https://www.ibm.com/docs/en/dsm?topic=mwsel-microsoft-windows-security-event-log-sample-event-messages), [2](https://www.socsimulator.com/event-ids/4624)]
-- **`Kerberos`**: Phiên đăng nhập được xác thực thông qua giao thức Kerberos (phổ biến trong môi trường Domain/Active Directory như truy cập file share, dịch vụ mạng, hoặc đăng nhập máy trạm bằng tài khoản miền). [[1](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4624), [2](https://www.socsimulator.com/event-ids/4624)]
-- **`NTLM`** *(hoặc Negotiate / MsvSsp)*: Xác thực sử dụng giao thức NTLM cũ hơn hoặc thương lượng (Negotiate) giữa các máy trong mạng Workgroup hoặc Domain khi Kerberos không được sử dụng. [[1](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4624), [2](https://www.socsimulator.com/event-ids/4624)]
-- **`Advapi`**: Thường liên quan đến các dịch vụ chạy trên nền tảng Web hoặc IIS (Internet Information Services), hoặc các tiến trình gọi API đăng nhập thông qua thư viện `advapi32.dll`. [[1](https://www.ultimatewindowssecurity.com/securitylog/book/page.aspx?spid=chapter5)]
-- **`Service`** *(hoặc ScrSsp)*: Đăng nhập phục vụ cho các Windows Services (Dịch vụ hệ thống - Logon Type 5) khi chúng khởi động hoặc chạy ngầm dưới tài khoản dịch vụ. [[1](https://www.lepide.com/how-to/audit-who-logged-into-a-computer-and-when.html), [2](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4624)]
+- **`User32`** — phiên tương tác cục bộ (Logon Type 2) hoặc Remote Desktop (Type 10), người dùng thao tác trên giao diện đồ họa.
+- **`Kerberos`** — phiên được xác thực bằng Kerberos (môi trường domain: truy cập share, dịch vụ mạng, đăng nhập máy trạm).
+- **`NtLmSsp`** *(hoặc NTLM)* — xác thực NTLM/Negotiate khi không dùng Kerberos; thường đi kèm `AuthenticationPackageName = NTLM`.
+- **`Advapi`** — phiên tạo qua API đăng nhập của `advapi32.dll` (thường là service/ứng dụng tự xác thực, một số trường hợp liên quan web/IIS).
+- **`Service`** *(hoặc ScrSsp)* — đăng nhập cho Windows Service khi khởi động/chạy ngầm (Logon Type 5).
 
-**LSASS** (`lsass.exe`) giữ credential material:
+**LSASS** (`lsass.exe`) giữ credential material:
 
 | Provider | Nội dung |
 | --- | --- |
 | `msv1_0` | NT hash / LM hash của local + domain logon |
 | `kerberos` | TGT, service ticket, session key |
-| `wdigest` | Plaintext password nếu `UseLogonCredential=1` |
+| `wdigest` | Plaintext password nếu `UseLogonCredential=1` |
 | `tspkg` | Credential cho Terminal Services |
 | `livessp` | Live ID (cũ) |
 
-> **Vì sao PtH/PtT hiệu quả:** service ticket/TGT và NT hash nằm trong LSASS; kẻ tấn công có quyền đọc LSASS (SeDebugPrivilege/Admin) có thể lấy và dùng lại mà không cần password. Credential Guard cô lập các secret này khỏi LSASS thông thường.
+> **Vì sao PtH/PtT hiệu quả:** service ticket/TGT và NT hash nằm trong LSASS; kẻ tấn công có quyền đọc LSASS (SeDebugPrivilege/Admin) có thể lấy và dùng lại mà không cần password. Credential Guard cô lập các secret này khỏi LSASS thông thường.
 > 
 
 **Privilege đáng chú ý:**
@@ -215,7 +226,7 @@ Logon types trong event ID 4624
 | Privilege | Dùng để |
 | --- | --- |
 | `SeDebugPrivilege` | Mở process khác (LSASS) để đọc memory |
-| `SeImpersonatePrivilege` | Mạo danh token (MSSQL `xp_cmdshell`, Potato) |
+| `SeImpersonatePrivilege` | Mạo danh token (MSSQL `xp_cmdshell`, Potato) |
 | `SeAssignPrimaryTokenPrivilege` | Gán token cho process mới |
 | `SeBackupPrivilege` | Đọc file bỏ qua ACL (NTDS.dit, SAM) |
 | `SeRestorePrivilege` | Ghi file bỏ qua ACL; hỗ trợ SID history |
@@ -244,7 +255,7 @@ Forest: sevenkingdoms.local
 | Replication | DRSUAPI giữa DC; cũng là cơ chế DCSync lợi dụng |
 | Trust | Quan hệ xác thực giữa domain/forest |
 
-**Trust attributes** đáng chú ý:
+**Trust attributes** đáng chú ý:
 
 | Attribute | Ý nghĩa |
 | --- | --- |
@@ -254,20 +265,20 @@ Forest: sevenkingdoms.local
 | `TREAT_AS_EXTERNAL` | Trust ngoài forest nhưng xử lý như external |
 | `CROSS_ORGANIZATION` | Trust cross-org, có thể hạn chế TGT delegation |
 
-> **SID filtering** là hàng rào quan trọng: nếu bật, SID không thuộc domain tin cậy sẽ bị loại khỏi token/PAC khi đi qua trust. Golden Ticket với `ExtraSids` và SID history thường cần trust không quarantine hoặc kiểm soát được hai phía.
+> **SID filtering** là hàng rào quan trọng: nếu bật, SID không thuộc domain tin cậy sẽ bị loại khỏi token/PAC khi đi qua trust. Golden Ticket với `ExtraSids` và SID history thường cần trust không quarantine hoặc kiểm soát được hai phía.
 > 
 
 ## 1.6. SPN, service account và khóa dịch vụ
 
-**Service Principal Name (SPN)** định danh một service instance:
+**Service Principal Name (SPN)** định danh một service instance:
 `<service class>/<host>[:port][/<name>]`
 
-- SPN được lưu trong thuộc tính `servicePrincipalName` của user/computer.
+- SPN được lưu trong thuộc tính `servicePrincipalName` của user/computer.
 - Khi client yêu cầu service ticket, KDC map SPN → account sở hữu SPN → dùng khóa của account đó mã hóa ticket.
-- Computer account tự động có SPN `HOST/<name>` và các SPN dịch vụ chuẩn.
-- `setspn -L <account>` liệt kê; SPN trùng gây lỗi xác thực.
+- Computer account tự động có SPN `HOST/<name>` và các SPN dịch vụ chuẩn.
+- `setspn -L <account>` liệt kê; SPN trùng gây lỗi xác thực.
 
-**Service account** có thể là:
+**Service account** có thể là:
 
 | Loại | Khóa | Ghi chú |
 | --- | --- | --- |
@@ -276,7 +287,7 @@ Forest: sevenkingdoms.local
 | gMSA | 240 ký tự, tự rotate | Không crack được bằng wordlist thông thường |
 | MSA | Tự rotate | Ít dùng |
 
-> **Kerberoasting nhắm vào đâu:** bất kỳ account nào có SPN và dùng password yếu (mã hóa RC4). Computer account cũng có SPN nhưng password machine rất mạnh, nên thực tế ưu tiên user service account.
+> **Kerberoasting nhắm vào đâu:** bất kỳ account nào có SPN và dùng password yếu (mã hóa RC4). Computer account cũng có SPN nhưng password machine rất mạnh, nên thực tế ưu tiên user service account.
 > 
 
 ## 1.7. Authentication ≠ Authorization ≠ Audit
@@ -287,15 +298,15 @@ Forest: sevenkingdoms.local
 | Anh được làm gì? | Token + DACL + privilege | ACL chain, AdminSDHolder, RBCD |
 | Ai đã thấy? | Audit policy + SACL + log | SACL rỗng → không có 4662; không bật 4886 → không thấy cert |
 
-Một lỗi phổ biến khi đọc tài liệu tấn công là chỉ nhìn **lệnh** mà bỏ qua **cấu trúc dữ liệu**. Ví dụ:
+Một lỗi phổ biến khi đọc tài liệu tấn công là chỉ nhìn **lệnh** mà bỏ qua **cấu trúc dữ liệu**. Ví dụ:
 
-- `secretsdump -just-dc` không "hack" DC; nó gọi **DRSUAPI (Directory Replication Service Remote Protocol)** và yêu cầu quyền replication.
-- `certipy req -upn administrator` không "forge" cert; nó yêu cầu CA ký cert với SAN do client cung cấp.
-- `Rubeus s4u` không "đánh cắp" TGT; nó dùng **S4U2Self/S4U2Proxy** để xin service ticket thay mặt user.
+- `secretsdump -just-dc` không "hack" DC; nó gọi **DRSUAPI (Directory Replication Service Remote Protocol)** và yêu cầu quyền replication.
+- `certipy req -upn administrator` không "forge" cert; nó yêu cầu CA ký cert với SAN do client cung cấp.
+- `Rubeus s4u` không "đánh cắp" TGT; nó dùng **S4U2Self/S4U2Proxy** để xin service ticket thay mặt user.
 
 # 2. Kerberos — xác thực, vé, PAC và delegation
 
-Kerberos là giao thức xác thực mặc định của AD. Điểm cốt lõi: **client không gửi password đến service**. Client chứng minh identity với KDC, nhận một **ticket** (vé), rồi dùng ticket để chứng minh với service.
+Kerberos là giao thức xác thực mặc định của AD. Điểm cốt lõi: **client không gửi password đến service**. Client chứng minh identity với KDC, nhận một **ticket** (vé), rồi dùng ticket để chứng minh với service.
 
 ## 2.1. Thành phần và cấu trúc vé
 
@@ -303,13 +314,13 @@ Kerberos là giao thức xác thực mặc định của AD. Điểm cốt lõi:
 
 **Bước 1:** User cấp username, password và domain name cho máy client.
 
-**Bước 2:** Client tiến hành đóng gói thông tin thành 1 package hoặc có tên khác là ‘authenticator’, chứa các thông tin liên quan tới client, bao gồm username, ngày giờ (timestamp)... Ngoài username ra thì tất cả các info khác đều được mã hoá bằng password của người dùng.
+**Bước 2:** Client đóng gói một package gọi là **authenticator** — nội dung chủ yếu là **timestamp hiện tại** (kèm một vài trường phụ), được mã hóa bằng khóa dẫn xuất từ password của người dùng. Timestamp chính là cơ chế chống replay: authenticator quá cũ sẽ bị từ chối.
 
 **Bước 3:** Client gửi encrypted authenticator đó tới KDC (Key Distribution Center).
 
-**Bước 4:** KDC check xem username nào đang gửi request tới, rồi nó lấy password của username đó đang được lưu trong databases, tiến hành decrypt thằng ‘authenticator’ với password đó. Nếu KDC có thể decrypt được thì danh tính của thằng user được xác minh là đúng.
+**Bước 4:** KDC tra username đang gửi request, lấy khóa tương ứng từ database, tiến hành giải mã authenticator. Giải mã được và timestamp hợp lệ thì danh tính của user được xác minh là đúng.
 
-**Bước 5:** Nếu verify thành công thì thằng KDC (cụ thể là AS - Authentication Server) sẽ tạo ra 1 ticket, nó cũng được encrypted và gửi lại về client (encrpyt bằng key của KRBTGT (key này chính là hash của password krbtgt user trên AD)), ticket đó được gọi là Ticket Granting Ticket (TGT).
+**Bước 5:** Nếu verify thành công, KDC (cụ thể là AS — Authentication Server) tạo ra một ticket mã hóa bằng khóa của `krbtgt` (chính là hash password của user krbtgt trên AD) và gửi về client. Ticket đó gọi là **Ticket Granting Ticket (TGT)**.
 
 **Bước 6:** Ticket sau khi nhận được lưu trữ trong Kerberos tray của client và được sử dụng để truy cập vào Server trong 1 thời gian nhất định (thường là 10 tiếng). Đến đây thì người dùng đã được xác thực trong domain.
 
@@ -317,20 +328,20 @@ Kerberos là giao thức xác thực mặc định của AD. Điểm cốt lõi:
 
 ![img-02.png](images/img-02.png)
 
-**Bước 8.** Thằng KDC sẽ decrypt ticket bằng key của nó (thông qua ticket thì KDC có thể verify được rằng user’s identity đã được confirm trước đó).
+**Bước 8.** KDC giải mã ticket bằng khóa của `krbtgt` — thông qua ticket, KDC xác nhận được identity của user đã được xác thực trước đó.
 
-**Bước 9.** KDC tạo và gửi 1 updated ticket để client truy cập tài nguyên mới (Ticket này cũng được mã hóa bằng key của KDC), hoặc nói đúng hơn là dùng hash password của dịch vụ đích cần truy cập. Lý do hash password service được sử dụng để encrypt / decrypt GTS ticket là vì đó là thông tin bí mật duy nhất được chia sẻ duy nhất giữa service và KDC / Domain Controller.
+**Bước 9.** KDC tạo và gửi service ticket mới để client truy cập tài nguyên mới. Ticket này được mã hóa bằng **khóa của dịch vụ đích** (hash password của account sở hữu SPN — service account hoặc computer account), không phải key của KDC. Lý do: hash password của service là thông tin bí mật duy nhất mà cả KDC và service cùng biết — KDC dùng nó mã hóa, service sau đó tự giải mã.
 
 **Bước 10.** Client lưu ticket vào Kerberos tray và gửi bản sao tới Server cần xác thực.
 
-**Bước 11.** Server mới dùng password riêng của mình để decrypt ticket.
+**Bước 11.** Server dùng khóa của chính mình (khóa của account sở hữu SPN) để giải mã ticket.
 
-**Bước 12.** Nếu decrpyt được => ticket hợp lệ, sau đó server dựa vào ACL (access control list) để cấp quyền cần thiết cho client.
+**Bước 12.** Nếu decrypt được => ticket hợp lệ, sau đó server dựa vào ACL (access control list) để cấp quyền cần thiết cho client.
 
 **Cấu trúc một ticket (RFC 4120):**
 
 ```
-**Ticket
+Ticket
 ├── tkt-vno
 ├── realm
 ├── sname            : service principal (vd: krbtgt/REALM hoặc HTTP/host)
@@ -341,10 +352,10 @@ Kerberos là giao thức xác thực mặc định của AD. Điểm cốt lõi:
     ├── transited      : các realm/service đã đi qua
     ├── authtime / starttime / endtime / renew-till
     ├── caddr          : địa chỉ client (nếu có)
-    └── authorization-data : PAC**
+    └── authorization-data : PAC
 ```
 
-**Điểm cực kỳ quan trọng:** service không cần biết password của client. Service chỉ cần khóa của chính nó để giải mã `enc-part`, lấy session key, rồi dùng session key kiểm tra authenticator. Đây là lý do ticket có thể bị **forge** nếu khóa của service hoặc `krbtgt` bị lộ.
+**Điểm cực kỳ quan trọng:** service không cần biết password của client. Service chỉ cần khóa của chính nó để giải mã `enc-part`, lấy session key, rồi dùng session key kiểm tra authenticator. Đây là lý do ticket có thể bị **forge** nếu khóa của service hoặc `krbtgt` bị lộ.
 
 ## 2.2. AS exchange — lấy TGT
 
@@ -372,7 +383,7 @@ Client                                      KDC (AS)
   │  → session key + TGT                       │
 ```
 
-**AS-REQ** chứa:
+**AS-REQ** chứa:
 
 | Trường | Ý nghĩa |
 | --- | --- |
@@ -380,53 +391,43 @@ Client                                      KDC (AS)
 | `realm` | Domain/realm |
 | `sname` | `krbtgt/<REALM>` |
 | `kdc-options` | Forwardable, renewable, proxiable,... |
-| `till` / `rtime` | Thời hạn / thời gian gia hạn |
+| `till` / `rtime` | Thời hạn / thời gian gia hạn |
 | `nonce` | Chống replay |
 | `etype` | Các encryption type client hỗ trợ |
 | `padata` | Pre-authentication data |
 
-**Pre-authentication** là bước client chứng minh mình biết khóa:
+**Pre-authentication** là bước client chứng minh mình biết khóa:
 
 - `PA-ENC-TIMESTAMP`: client mã hóa timestamp hiện tại bằng long-term key.
-- Nếu user **không** có pre-auth (`DONT_REQ_PREAUTH`), KDC bỏ qua bước này và trả AS-REP ngay. Đây là cơ sở của **AS-REP Roasting**.
-- Nếu có pre-auth nhưng client chưa gửi, KDC trả `KDC_ERR_PREAUTH_REQUIRED` kèm `PA-ETYPE-INFO2` (salt, etype); client thử lại với timestamp đã mã hóa.
+- Nếu user **không** có pre-auth (`DONT_REQ_PREAUTH`), KDC bỏ qua bước này và trả AS-REP ngay. Đây là cơ sở của **AS-REP Roasting**.
+- Nếu có pre-auth nhưng client chưa gửi, KDC trả `KDC_ERR_PREAUTH_REQUIRED` kèm `PA-ETYPE-INFO2` (salt, etype); client thử lại với timestamp đã mã hóa.
 
-**AS-REP** chứa:
-
-Phương thức khai thác này khá phổ biến mặc dù đòi hỏi phải đạt điều kiện cần thiết, nó tập trung vào khai thác bước 3,4,5 ở mô hình trên.
-
-Trước tiên nói sơ qua về một thuộc tính thú vị của lớp người dùng là UserAccountControl (UAC) (khác với cơ chế User Account Control để tránh thực thi các chương trình nâng cao trong máy Windows).
-
-Thuộc tính UserAccountControl chứa một loạt các flags liên quan đến bảo mật và domain, một trong số đó được sử dụng ở kịch bản tấn công đề cập trong bài đăng này:
-
-- **DONT_REQUIRE_PREAUTH (0x400000)** -> Tài khoản **KHÔNG** yêu cầu Kerberos pre-authentication.
-- Phần lớn trường hợp được sử dụng khi người dùng muốn xác thực ở các ứng dụng không hỗ trợ Kerberos pre-authentication.
-
-Khi thuộc tính này được bật, bất kỳ ai cũng có thể gửi AS-REQ của người dùng trên và nhận được phản hồi AS-REP với phần mã hóa có thể bị bẻ khóa để đánh cắp mật khẩu.
-
-Đồng nghĩa với việc không cần domain account để thực hiện tấn công, chỉ cần kết nối được đến DC. Tuy nhiên vẫn phải fuzzing được username của account.
-
-Phần tiếp theo sẽ đi vào tấn công AS-REP Roasting trong môi trường lab. Mô hình lab tương tự như ở bài viết
-
-[https://sec.vnpt.vn/2022/10/build-a-basic-active-directory-lab-for-penetration-testing/](https://sec.vnpt.vn/2022/10/build-a-basic-active-directory-lab-for-penetration-testing/)
-
-[[Kỹ thuật Attacking Kerberos - AS-REP Roasting | Blog | VNPT Cyber Immunity](https://sec.vnpt.vn/tin-tuc/blog/ky-thuat-attacking-kerberos-as-rep-roasting)]
-
-Trước tiên ở máy DC target, chọn user bất kỳ và tick chọn option “Do not require Kerberos preauthentication”.
-
-![img-03.png](images/img-03.png)
+**AS-REP** chứa:
 
 | Phần | Mã hóa bằng | Nội dung |
 | --- | --- | --- |
-| `ticket` (TGT) | Khóa của `krbtgt` | Session key, client info, PAC, thời hạn |
+| `ticket` (TGT) | Khóa của `krbtgt` | Session key, client info, PAC, thời hạn |
 | `enc-part` | Khóa của user | Session key, nonce, flags, PAC |
 
-Client giải mã `enc-part` bằng khóa của mình, lấy session key, lưu TGT + session key vào LSASS (`kerberos` provider). Từ đây client không cần password nữa, chỉ cần TGT.
+Client giải mã `enc-part` bằng khóa của mình, lấy session key, lưu TGT + session key vào LSASS (`kerberos` provider). Từ đây client không cần password nữa, chỉ cần TGT.
 
-> **Vì sao AS-REP có thể bị crack offline:** AS-REP `enc-part` được mã hóa bằng khóa dẫn xuất từ password user. Kẻ tấn công có AS-REP có thể thử password offline, không tương tác với DC, không bị lockout.
+> **Vì sao AS-REP có thể bị crack offline:** AS-REP `enc-part` được mã hóa bằng khóa dẫn xuất từ password user. Kẻ tấn công có AS-REP có thể thử password offline, không tương tác với DC, không bị lockout.
 > 
 
 ![img-04.png](images/img-04.png)
+
+### AS-REP Roasting — khai thác no-preauth
+
+> **Tham khảo:** rút gọn từ [Kỹ thuật Attacking Kerberos — AS-REP Roasting | VNPT Cyber Immunity](https://sec.vnpt.vn/tin-tuc/blog/ky-thuat-attacking-kerberos-as-rep-roasting).
+
+Khai thác đúng điều kiện đã nêu ở phần pre-authentication. Điểm mấu chốt nằm ở thuộc tính `userAccountControl` của account (khác với cơ chế User Account Control của Windows): flag `DONT_REQUIRE_PREAUTH (0x400000)` — account **không** yêu cầu Kerberos pre-authentication, thường gặp ở các ứng dụng cũ không hỗ trợ pre-auth.
+
+Khi flag này được bật, bất kỳ ai kết nối được tới DC — kể cả chưa có domain account — chỉ cần biết username là có thể gửi AS-REQ thay user đó và nhận về AS-REP có phần mã hóa crack offline được.
+
+Trong lab: trên DC, chọn user test và tick "Do not require Kerberos preauthentication":
+
+![img-03.png](images/img-03.png)
+*Hình: bật tùy chọn "Do not require Kerberos preauthentication" trên user test trong AD Users and Computers (nguồn: VNPT Cyber Immunity).*
 
 Khi tài khoản bật thuộc tính `DONT_REQ_PREAUTH`:
 
@@ -441,25 +442,25 @@ Khi tài khoản bật thuộc tính `DONT_REQ_PREAUTH`:
 
 - Không cần credential hợp lệ trước.
 - Không cần gửi password đến DC → không bị lockout.
-- AS-REP `enc-part` chứa session key + metadata, mã hóa bằng khóa dẫn xuất từ password.
+- AS-REP `enc-part` chứa session key + metadata, mã hóa bằng khóa dẫn xuất từ password.
 - Hash crack được offline; password yếu → lộ nhanh.
 
 **Artifact:**
 
-- 4768 `PreAuthType = 0` (không preauth), `TicketEncryptionType` RC4 hoặc AES, `Status = 0x0`.
+- 4768 `PreAuthType = 0` (không preauth), `TicketEncryptionType` RC4 hoặc AES, `Status = 0x0`.
 - 4768 có thể xuất hiện từ IP lạ; volume thấp (một request/user).
-- Nếu bật Kerberos audit, 4768 success với `PreAuthType=0` là tín hiệu rõ.
+- Nếu bật Kerberos audit, 4768 success với `PreAuthType=0` là tín hiệu rõ.
 
 **Hardening:**
 
-- Bỏ `DONT_REQ_PREAUTH` cho mọi account.
+- Bỏ `DONT_REQ_PREAUTH` cho mọi account.
 - Password dài/ngẫu nhiên; ưu tiên AES.
-- Alert 4768 `PreAuthType=0`.
+- Alert 4768 `PreAuthType=0`.
 - Không dùng account no-preauth trừ dịch vụ đặc biệt.
 
 ## 2.3. Kerberoasting — lấy service ticket để crack service account
 
-**Điều kiện:** bất kỳ user domain đã xác thực nào cũng có thể yêu cầu TGS cho một SPN. Không cần quyền đặc biệt.
+**Điều kiện:** bất kỳ user domain đã xác thực nào cũng có thể yêu cầu TGS cho một SPN. Không cần quyền đặc biệt.
 
 **Luồng:**
 
@@ -481,7 +482,7 @@ Attacker (đã có TGT)                       KDC (TGS)
 **Vì sao hiệu quả:**
 
 - KDC không kiểm tra người xin có được phép dùng service hay không; chỉ cần user hợp lệ.
-- Service ticket được mã hóa bằng **long-term key của service account**.
+- Service ticket được mã hóa bằng **long-term key của service account**.
 - Nếu service account dùng password yếu → crack offline.
 - RC4 (`0x17`) rất nhanh; AES chậm hơn nhưng vẫn khả thi với wordlist.
 - Không lockout vì không đăng nhập sai.
@@ -489,15 +490,15 @@ Attacker (đã có TGT)                       KDC (TGS)
 **Ai bị nhắm:**
 
 - User account có SPN và password yếu.
-- Service account cũ (`sql_svc`, `iis_svc`, ...).
+- Service account cũ (`sql_svc`, `iis_svc`, ...).
 - Computer account (`$`) cũng có SPN nhưng password machine rất mạnh; thường bị loại khỏi alert để giảm false positive.
 - Các account có SPN “honeypot” có thể dùng để phát hiện.
 
 **Artifact:**
 
-- 4769 `ServiceName` không kết thúc bằng `$`; `TicketEncryptionType = 0x17`; `Status = 0x0`.
-- Volume lớn từ một `TargetUserName`/`IpAddress` trong thời gian ngắn.
-- `ServiceName` là các SPN ít dùng hoặc hàng loạt SPN khác nhau.
+- 4769 `ServiceName` không kết thúc bằng `$`; `TicketEncryptionType = 0x17`; `Status = 0x0`.
+- Volume lớn từ một `TargetUserName`/`IpAddress` trong thời gian ngắn.
+- `ServiceName` là các SPN ít dùng hoặc hàng loạt SPN khác nhau.
 - Không có 4768 tương ứng nếu attacker dùng TGT có sẵn; nhưng thường có 4768 trước đó.
 
 **Hardening:**
@@ -505,75 +506,62 @@ Attacker (đã có TGT)                       KDC (TGS)
 - gMSA/MSA cho service; password dài, tự rotate.
 - Tắt RC4/DES; chỉ AES.
 - Least privilege cho service account.
-- Alert 4769 RC4 + SPN không phải machine account; baseline theo `ServiceName`/`TargetUserName`.
+- Alert 4769 RC4 + SPN không phải machine account; baseline theo `ServiceName`/`TargetUserName`.
 - Honeypot SPN.
 
 **Phân biệt AS-REP và Kerberoasting:**
 
-- AS-REP: crack **TGT** (`enc-part` của AS-REP), điều kiện no-preauth.
-- Kerberoasting: crack **service ticket** (TGS-REP), điều kiện có SPN + user hợp lệ.
+- AS-REP: crack **TGT** (`enc-part` của AS-REP), điều kiện no-preauth.
+- Kerberoasting: crack **service ticket** (TGS-REP), điều kiện có SPN + user hợp lệ.
 - Cả hai đều offline, không lockout; khác event (4768 vs 4769) và hash format.
 
 ## 2.4. Golden Ticket, Silver Ticket và SID History
 
 ### Golden Ticket
 
-**Cần:** khóa `krbtgt` (NT hash/AES key).
+**Cần:** khóa `krbtgt` (NT hash/AES key).
 
-- Tự tạo một TGT hợp lệ, mã hóa bằng khóa `krbtgt`.
-- Tự tạo PAC, ký `PAC_PRIVSVR_CHECKSUM` bằng khóa `krbtgt`.
-- Có thể thêm `ExtraSids` (ví dụ SID của Enterprise Admins) để vượt domain.
+- Tự tạo một TGT hợp lệ, mã hóa bằng khóa `krbtgt`.
+- Tự tạo PAC, ký `PAC_PRIVSVR_CHECKSUM` bằng khóa `krbtgt`.
+- Có thể thêm `ExtraSids` (ví dụ SID của Enterprise Admins) để vượt domain.
 - Inject TGT vào LSASS hoặc dùng trực tiếp từ file ccache.
 
-**Vì sao qua được:** KDC/service không phân biệt TGT do KDC cấp hay do attacker tạo, miễn chữ ký `krbtgt` hợp lệ. TGT có thể có thời hạn tùy ý.
+**Vì sao qua được:** KDC/service không phân biệt TGT do KDC cấp hay do attacker tạo, miễn chữ ký `krbtgt` hợp lệ. TGT có thể có thời hạn tùy ý.
 
-**Hạn chế:** nếu `krbtgt` đổi password **hai lần**, khóa cũ không còn hiệu lực; Golden Ticket cũ chết. Đây là lý do quy trình IR khuyến nghị reset `krbtgt` hai lần.
+**Hạn chế:** nếu `krbtgt` đổi password **hai lần**, khóa cũ không còn hiệu lực; Golden Ticket cũ chết. Đây là lý do quy trình IR khuyến nghị reset `krbtgt` hai lần.
 
 **Artifact:**
 
-- 4769 nhưng **không có 4768** tương ứng (TGT không do KDC cấp).
-- TGT có thời hạn bất thường, `TransitedServices` lạ, `TicketOptions` lạ.
+- 4769 nhưng **không có 4768** tương ứng (TGT không do KDC cấp).
+- TGT có thời hạn bất thường, `TransitedServices` lạ, `TicketOptions` lạ.
 - 4624 type 3/10 với user bất thường; 4672 special privileges.
 - Không có 4768 trong khoảng thời gian tương ứng.
 
 ### Silver Ticket
 
-**Cần:** khóa của service account (NT hash/AES key).
+**Cần:** khóa của service account (NT hash/AES key).
 
 - Tự tạo service ticket cho một service cụ thể (SPN), mã hóa bằng khóa service.
-- Tự tạo PAC, ký `PAC_SERVER_CHECKSUM` bằng khóa service.
-- Gửi trực tiếp đến service; **không đi qua KDC**.
+- Tự tạo PAC, ký `PAC_SERVER_CHECKSUM` bằng khóa service.
+- Gửi trực tiếp đến service; **không đi qua KDC**.
 
-**Vì sao qua được:** service chỉ kiểm tra chữ ký bằng khóa của mình; không có 4769 vì không có TGS-REQ. Nếu PAC validation không bật, service tin ticket.
+**Vì sao qua được:** service chỉ kiểm tra chữ ký bằng khóa của mình; không có 4769 vì không có TGS-REQ. Nếu PAC validation không bật, service tin ticket.
 
-**Hạn chế:** chỉ ảnh hưởng service đó (SMB, MSSQL, HTTP, ...); không phải toàn domain như Golden. Nếu service account đổi password, ticket chết.
+**Hạn chế:** chỉ ảnh hưởng service đó (SMB, MSSQL, HTTP, ...); không phải toàn domain như Golden. Nếu service account đổi password, ticket chết.
 
 **Artifact:**
 
-- 4624 trên target service nhưng **không có 4769** trên DC cho service đó.
+- 4624 trên target service nhưng **không có 4769** trên DC cho service đó.
 - 4769 vắng mặt; 4624 type 3 với Kerberos.
 - Sysmon 3/5145 trên target; không có TGS request tương ứng.
 
 ### SID History
 
-**Cơ chế:** thuộc tính `sIDHistory` chứa SID cũ (khi migrate domain). Trong PAC, các SID này nằm ở `ExtraSids`. Token của user sẽ có thêm quyền từ SID cũ.
+Phần này chỉ ghi đúng góc nhìn của vé: thuộc tính `sIDHistory` chứa SID cũ (khi migrate domain), trong PAC các SID này nằm ở `ExtraSids` — nên trong Golden Ticket, `ExtraSids` có thể chứa SID bất kỳ (ví dụ Enterprise Admins của forest root) mà không cần ghi `sIDHistory` vào object nào.
 
-**Lạm dụng:**
-
-- Thêm SID của Domain Admins/Enterprise Admins vào `sIDHistory` của một user.
-- Cần quyền đặc biệt (thường `SeRestorePrivilege`/`SeTcbPrivilege`) và công cụ như mimikatz.
-- Trong Golden Ticket, `ExtraSids` có thể chứa SID bất kỳ mà không cần ghi `sIDHistory`.
-
-**Phòng thủ:**
-
-- SID filtering trên trust.
-- Audit 4765/4766 (SID history added/removed) nếu bật.
-- Giám sát `sIDHistory` khác rỗng; migration xong nên xóa.
-- Protected Users / tiering.
+Cơ chế đầy đủ, lạm dụng, SID filtering trên trust và artifact (4765/4766) xem ở mục 4.6.
 
 ## 2.5. PKINIT
-
-### 2.5.1. AD CS ESC1 và PKINIT
 
 **PKINIT (Public Key Cryptography for Initial Authentication)** là phần mở rộng của giao thức xác thực Kerberos, cho phép người dùng xác thực với hệ thống bằng **certificate và cặp khóa công khai/khóa bí mật** thay vì sử dụng mật khẩu theo cơ chế Kerberos thông thường.
 
@@ -592,9 +580,9 @@ Trong Kerberos thông thường, bước xác thực ban đầu (**AS-REQ**) d�
 
 ## 2.6. Shadow Credentials
 
-**Thuộc tính:** `msDS-KeyCredentialLink` trên user/computer. Đây là cơ chế “Key Trust” của Windows Hello for Business: lưu public key của một credential.
+**Thuộc tính:** `msDS-KeyCredentialLink` trên user/computer. Đây là cơ chế “Key Trust” của Windows Hello for Business: lưu public key của một credential.
 
-**Cấu trúc `KeyCredential`:**
+**Cấu trúc `KeyCredential`:**
 
 ```
 KeyCredential
@@ -608,22 +596,35 @@ KeyCredential
 
 **Tấn công:**
 
-1. Attacker có quyền ghi `msDS-KeyCredentialLink` trên victim (GenericWrite/WriteProperty).
-2. Thêm một `KeyCredential` chứa public key của attacker.
+1. Attacker có quyền ghi `msDS-KeyCredentialLink` trên victim (GenericWrite/WriteProperty).
+2. Thêm một `KeyCredential` chứa public key của attacker.
 3. Attacker giữ private key tương ứng.
 4. Gửi AS-REQ PKINIT với cert tự ký; KDC map key credential → victim.
 5. Nhận TGT của victim.
+
+**Artifact:**
+
+- 5136 — thuộc tính `msDS-KeyCredentialLink` của victim vừa bị ghi thêm `KeyCredential` (vết sạch nhất: attribute này hầu như chỉ đụng tới khi provision Windows Hello hoặc khi có attack).
+- 4768 — AS-REQ PKINIT với `TargetUserName` = victim từ IP/máy lạ (client xác thực bằng KeyCredential thay password).
+- Bản ghi truy cập object với quyền ghi property trên victim (nếu SACL bật).
+
+**Hardening:**
+
+- Thu hẹp quyền GenericWrite/WriteProperty trên object Tier 0 — quyền ghi attribute này hiếm khi cần cấp cho user thường.
+- Bật SACL cảnh báo trên `msDS-KeyCredentialLink` cho object nhạy cảm.
+- Baseline số lượng KeyCredential theo user: KeyCredential mới trên account không dùng Windows Hello for Business là bất thường.
+- Theo dõi 4768 PKINIT từ nguồn lạ đối với account không dùng certificate.
 
 ## 2.7. Artifact Kerberos — bảng tra nhanh
 
 | Event | Tên | Field quan trọng | Dùng để phát hiện |
 | --- | --- | --- | --- |
-| 4768 | TGT requested | `TargetUserName`, `ServiceName`, `PreAuthType`, `TicketEncryptionType`, `Status`, `IpAddress` | AS-REP (PreAuthType=0), RC4 bất thường |
-| 4769 | Service ticket requested | `TargetUserName`, `ServiceName`, `TicketEncryptionType`, `TransitedServices`, `Status`, `IpAddress` | Kerberoasting (RC4, SPN user), delegation |
-| 4770 | Service ticket renewed | `TargetUserName`, `ServiceName` | Renewal bất thường |
-| 4771 | Pre-auth failed | `TargetUserName`, `Status`, `IpAddress` | Password spray, lỗi preauth |
-| 4776 | NTLM credential validation | `TargetUserName`, `PackageName`, `Workstation`, `Status` | NTLM/PtH (không phải Kerberos) |
-| 5136 | Directory object changed | `ObjectDN`, `AttributeLDAPDisplayName`, `AttributeValue`, `SubjectUserName` | Sửa SPN, delegation, RBCD, KeyCredential |
+| 4768 | TGT requested | `TargetUserName`, `ServiceName`, `PreAuthType`, `TicketEncryptionType`, `Status`, `IpAddress` | AS-REP (PreAuthType=0), RC4 bất thường |
+| 4769 | Service ticket requested | `TargetUserName`, `ServiceName`, `TicketEncryptionType`, `TransitedServices`, `Status`, `IpAddress` | Kerberoasting (RC4, SPN user), delegation |
+| 4770 | Service ticket renewed | `TargetUserName`, `ServiceName` | Renewal bất thường |
+| 4771 | Pre-auth failed | `TargetUserName`, `Status`, `IpAddress` | Password spray, lỗi preauth |
+| 4776 | NTLM credential validation | `TargetUserName`, `PackageName`, `Workstation`, `Status` | NTLM/PtH (không phải Kerberos) |
+| 5136 | Directory object changed | `ObjectDN`, `AttributeLDAPDisplayName`, `AttributeValue`, `SubjectUserName` | Sửa SPN, delegation, RBCD, KeyCredential |
 
 ## 2.8. PAC — phần "quyền" nằm bên trong vé
 
@@ -660,7 +661,7 @@ Khi client xin vé, nó gửi kèm danh sách các thuật toán mã hóa mà n�
 Mà người xin vé lại được quyền đề xuất thuật toán.
 
 - AES128 / AES256: dùng salt là realm + username và phải tính PBKDF2 → chậm. Không phải crack không được, chỉ là chậm đến mức không thực tế với password không quá yếu.
-- RC4-HMAC: dùng thẳng NT hash làm khóa, không có salt → có thể sử dụng **hashcat** hoặc **John and Ripper**
+- RC4-HMAC: dùng thẳng NT hash làm khóa, không có salt → có thể sử dụng **hashcat** hoặc **John the Ripper**
 
 Trên log hiện dạng hex: `0x17` là RC4, `0x12` là AES256, `0x11` là AES128. 
  "TicketEncryptionType = 0x17"  ⇒ RC4
@@ -670,7 +671,7 @@ Trên log hiện dạng hex: `0x17` là RC4, `0x12` là AES256, `0x11` là AES12
 > Ở lab GOAD-Light, các service account kiểu `sql_svc` vẫn cho RC4, nên khi chạy `GetUserSPNs.py -request -dc-ip <DC> domain/user:pass` mặc định nhận được vé RC4 về crack bằng **hashcat mode 13100**. RC4 từng là mặc định của Windows, và tắt nó làm gãy service cũ, nên rất nhiều domain thật vẫn đang ở trạng thái này.
 > 
 
-⇒ Giari pháp: tắt RC4/DES, chỉ giữ AES, chuyển service account sang gMSA. Sau đó Kerberoasting vẫn làm được kỹ thuật, nhưng tốc độ crack sẽ rơi xuống mức buộc phải bỏ cuộc — và đó chính là mục tiêu.
+⇒ Giải pháp: tắt RC4/DES, chỉ giữ AES, chuyển service account sang gMSA. Sau đó Kerberoasting vẫn làm được kỹ thuật, nhưng tốc độ crack sẽ rơi xuống mức buộc phải bỏ cuộc — và đó chính là mục tiêu.
 
 ## 2.10. Delegation — khi service được "đi thay" user
 
@@ -686,14 +687,9 @@ Cấu hình: bật tùy chọn "Trust this computer for delegation to any servic
 
 ![img-05.png](images/img-05.png)
 
-1. User xác thực với KDC bằng cách gửi một request được mã hóa với thông tin xác thực. KDC xác minh danh tính của họ và gửi lại cho người dùng 1 TGT ticket.
-2. User nhận được TGT Ticket và gửi lại KDC để yêu cầu Service ticket cho một dịch vụ cụ thể, ví dụ Web Service. KDC sẽ kiểm tra TGT có hợp hệ hay không và gửi lại Service ticket (TGS) cho dịch vụ được yêu cầu.
-3. Tại thời điểm đó, user có thể sử dụng service ticket (TGS) để truy cập dịch vụ Web được yêu cầu. Tuy nhiên, nếu dịch vụ được yêu cầu như trên ví dụ cần truy cập 1 dịch vụ khác như SQL thì người dùng phải gửi TGT ticket tới Web Service cùng với TGS ticket.
-4. Web server sẽ lưu trữ cục bộ (cached) TGT vừa được gửi từ user và sử dụng nó để yêu cầu vé TGS từ KDC để truy cập SQL service thay mặt cho người dùng.
+Diễn biến (tóm tắt từ [Kerberos Unconstrained Delegation Attack trong Active Directory | VNPT Cyber Immunity](https://sec.vnpt.vn/tin-tuc/blog/kerberos-unconstrained-delegation-attack)): user xác thực với KDC lấy TGT, xin TGS cho web service; do web server được cấu hình delegation, client phải gửi kèm **TGT nguyên vẹn** cho web service; web server cache TGT đó và dùng nó để xin TGS tới SQL thay mặt user.
 
-Sau đó, KDC sẽ xác minh TGT được gửi và cung cấp cho Web Server một TGS - SQL để truy cập SQL Server với tư cách là người dùng.
-
-**Đọc kỹ bước 3:** TGT nguyên vẹn của user nằm trong bộ nhớ của web server. Đó là cái giá của unconstrained delegation. Nếu attacker chiếm web server và dump LSASS, anh ta có TGT của *mọi user vừa truy cập* — kể cả Domain Admin, nếu DA chẳng hay đi qua web server. Lúc đó pass-the-ticket là đi bất cứ đâu trong domain.
+**Đọc kỹ phần TGT vừa được cache:** TGT nguyên vẹn của user nằm trong bộ nhớ của web server. Đó là cái giá của unconstrained delegation. Nếu attacker chiếm web server và dump LSASS, anh ta có TGT của *mọi user vừa truy cập* — kể cả Domain Admin, nếu DA chẳng hay đi qua web server. Lúc đó pass-the-ticket là đi bất cứ đâu trong domain.
 
 Ví dụ: không cần chờ DA tự truy cập — dùng PrinterBug (SpoolSample) ép Domain Controller chủ động xác thực tới máy delegation, bật Rubeus monitor sẵn để bắt TGT của `DC$`. TGT của máy DC cũng đủ quyền replication, tức là mở đường thẳng tới DCSync. Coercion + unconstrained delegation là một cặp bài trùng. 
 Link tham khảo: [Kerberos Unconstrained Delegation Attack trong Active Directory | Blog | VNPT Cyber Immunity](https://sec.vnpt.vn/tin-tuc/blog/kerberos-unconstrained-delegation-attack)
@@ -773,11 +769,11 @@ Hardening: đặt `ms-DS-MachineAccountQuota = 0` (không ai tự join máy đư
 
 ---
 
-## 3. NTLM — challenge-response, relay và pass-the-hash
+# 3. NTLM — challenge-response, relay và pass-the-hash
 
 Kerberos có KDC đứng giữa làm trung tâm tin cậy. NTLM thì không — hai bên tự chứng minh với nhau. Đây là giao thức "cũ" (1993, kế nhiệm LAN Manager) nhưng vẫn hiện diện khắp mọi nơi vì tương thích, và vì một số ứng dụng hard-code nó. Windows thử Kerberos trước, fail thì lặng lẽ rơi về NTLM — user không bao giờ biết.
 
-### 3.1. Ba bước bắt tay và cái giá của nó
+## 3.1. Ba bước bắt tay và cái giá của nó
 
 Chuyện xảy ra giữa client và server có ba bước:
 
@@ -801,7 +797,7 @@ Hai kỹ thuật đó là toàn bộ hai mặt tấn công NTLM. NTLMv1/v2 chỉ
 Một ghi chú về hash khi crack: hash bắt qua mạng (Responder) có dạng `user::domain:server_challenge:NTProofStr:blob`. NTLMv1 (hashcat 5500) yếu đến mức có rainbow table; NTLMv2 (hashcat 5600) phải crack từng hash. 
 Và `LmCompatibilityLevel = 2` nghĩa là "send NTLM response only" — thường là NTLMv1, không phải NTLMv2. Tên gọi dễ hiểu ngược, mình từng nhầm.
 
-### 3.2. Cái bắt tay bắt từ đâu — poisoning
+## 3.2. Cái bắt tay bắt từ đâu — poisoning
 
 Relay cần một ai đó chủ động xác thực tới attacker. Trên mạng Windows, "ai đó" tự xuất hiện với tần số đáng ngạc nhiên, vì một cơ chế tưởng vô hại: khi client muốn mở `\\fileserver` mà DNS không trả lời, Windows lần lượt hỏi cả subnet qua các giao thức multicast — LLMNR (UDP 5355), NBT-NS (UDP 137). Bất kỳ máy nào trong dải đều có quyền trả lời.
 
@@ -809,7 +805,7 @@ Responder giả làm server cho những cái tên không tồn tại. Client tin
 
 Lưu ý về phạm vi: LLMNR/NBT-NS là multicast trong subnet, nên attacker phải nằm cùng dải với nạn nhân. Đây là lý do kỹ thuật này gắn với giai đoạn "đã vào được mạng nội bộ", không phải attack từ xa.
 
-### 3.3. Relay — và vì sao nó chỉ chạy được khi hệ thống "thiếu" gì đó
+## 3.3. Relay — và vì sao nó chỉ chạy được khi hệ thống "thiếu" gì đó
 
 Relay là màn kịch ba người
 
@@ -830,7 +826,7 @@ Nạn nhân                Attacker                        Server đích
 
 Chú ý một chi tiết: nạn nhân tính response bằng challenge của server đích (attacker chuyển đến). Nên response đích thực chỉ có giá trị trước đúng đích đó — attack này tinh tế chứ không phải "sao chép password".
 
-***vì sao hệ thống không phát hiện phiên này là giả?*** 
+**Vì sao hệ thống không phát hiện phiên này là giả?**
 
 - SMB signing: server bắt buộc mọi message được ký bằng session key. Attacker không có session key (nó được suy ra từ secret mà chỉ nạn nhân và đích biết) → không ký được → relay SMB thất bại.
 - LDAP signing + channel binding: tương tự cho LDAP.
@@ -841,7 +837,7 @@ Và đây là cái bẫy khi đọc báo cáo: SMB signing chỉ bảo vệ SMB.
 > Cập nhật từ phía Microsoft đáng ghi chú (12/2024, MSRC): EPA được bật mặc định cho AD CS trên Windows Server 2025, và NTLM đang bị deprecate theo lộ trình (NTLMv1 mất hẳn từ Win11 24H2/Server 2025). Chuỗi relay này đang bị khóa dần từng cửa — nhưng mọi domain chưa nâng cấp thì vẫn nguyên trạng.
 > 
 
-### 3.4. Chuỗi kill: coercion → relay → ADCS → cả domain
+## 3.4. Chuỗi kill: coercion → relay → ADCS → cả domain
 
 Poisoning là *chờ* nạn nhân xác thực. Coercion là *gọi* nạn nhân xác thực — chủ động, có chủ đích. Hai "lỗ hổng hợp lệ" trong Windows làm được điều này:
 
@@ -880,7 +876,7 @@ Chuỗi sự kiện này có thể cho thấy attacker đã **relay phiên NTLM 
 
 Sau khi certificate của `DC$` được cấp, xuất hiện một yêu cầu **PKINIT** từ IP của attacker. Attacker sử dụng certificate này để thực hiện xác thực Kerberos và nhận **TGT của `DC$`**.
 
-### 3.5. Pass the Hash, Overpass the Hash, Pass the Ticket
+## 3.5. Pass the Hash, Overpass the Hash, Pass the Ticket
 
 Hai giai đoạn rất rõ: giai đoạn 1 là *trích xuất* hash (SAM, LSASS, DCSync, NTDS.dit), giai đoạn 2 là *sử dụng* hash qua các giao thức (SMB/PsExec, WMI, hoặc đổi thành Kerberos ticket). Ba kỹ thuật dưới đây thuộc giai đoạn 2:
 
@@ -893,24 +889,49 @@ Khi PtH tạo phiên đăng nhập giả để chèn hash, log sẽ có một đ
 **Dấu hiệu detection**
 
 ![img-08.png](images/img-08.png)
+*Hình: Sysmon Event ID 10 (ProcessAccess) — `taskmgr.exe` mở handle tới `lsass.exe` với `GrantedAccess = 0x1FFFFF`, CallTrace cho thấy gọi `MiniDumpWriteDump` (nguồn: VNPT Cyber Immunity).*
 
 Có thể sử dụng sysmon để theo dõi sự truy cập tới tiến trình lsass.exe của các tiến trình khác (Sysmon event id 10) từ đó xác định hành vi nào là nguy hiểm dựa trên tiến trình thực thi, tần suất thực thi,… với GrantedAcess: 0x1FFFFF (full)
 
 ![img-09.png](images/img-09.png)
+*Hình: Sysmon Event ID 11 (FileCreate) — `taskmgr.exe` tạo file `lsass.DMP` trong thư mục Temp, kết quả của dump LSASS (nguồn: VNPT Cyber Immunity).*
 
 Một số công cụ khi dump bộ nhớ của lsass.exe sẽ tạo ra các file lsass.dmp trong thư mục %temp% hoặc %windows%\temp. Sự kiện này cũng có thể được phát hiện bởi sysmon event id 11.
 
 ![img-10.png](images/img-10.png)
+*Hình: Event 4656 — `reg.exe` xin handle tới registry key `\REGISTRY\MACHINE\SAM` (nguồn: VNPT Cyber Immunity).*
 
 Cơ sở dữ liệu SAM có thể truy xuất được từ registry với quyền administrator, hành vi này sẽ được ghi lại bởi event id 4656 khi thiết lập cấu hình audit cho khóa registry HKLM\SAM.
 
 ![img-11.png](images/img-11.png)
+*Hình: Event 4656 — tiến trình lạ đọc file SAM từ bản sao Volume Shadow Copy (`\Device\HarddiskVolumeShadowCopy3\...`) — kịch bản HiveNightmare (nguồn: VNPT Cyber Immunity).*
 
-Có một lỗ hổng cho phép kẻ tấn công truy cập dữ liệu từ SAM thông qua VoulumeShadowCopy. Với lỗ hổng này, kẻ tấn công có thể thực hiện trích xuất NTLM hash từ tài khoản thường sau đó dùng Pth để leo thang lên quyền Admin hoặc System. Sự kiện này có thể phát hiện bằng việc cấu hình audit cho tập tin %Systemroot%\system32\config\SAM.
+Có một lỗ hổng cho phép tài khoản **thường (không cần admin)** truy xuất dữ liệu SAM/SECURITY/SYSTEM từ **Volume Shadow Copy** — **HiveNightmare (CVE-2021-36934, còn gọi là SeriousSAM)**: do ACL mặc định trên các hive file cho phép user thường đọc, kết hợp shadow copy có sẵn (tạo bởi backup/system restore), attacker trích hive từ shadow copy rồi secretsdump lấy NTLM hash của account local, sau đó PtH leo lên Admin/System. Phát hiện bằng cách cấu hình audit cho tập tin `%SystemRoot%\System32\config\SAM` (event 4656); khắc phục: cài bản vá 8/2021 và xóa shadow copy cũ (`vssadmin delete shadows /all`).
 
 Tham khảo: [Tìm hiểu về kỹ thuật pass the hash | Blog | VNPT Cyber Immunity](https://sec.vnpt.vn/tin-tuc/blog/pth)
 
-### 3.6. Bảng tra nhanh — phần NTLM
+## 3.6. Password spray — một password, nhiều username
+
+Ngược với brute force: giữ nguyên một vài password phổ biến, chạy qua nhiều username. Mục tiêu là tránh lockout — một user chỉ bị thử 1–2 lần nên không chạm ngưỡng khóa tài khoản, trong khi tổng số lần thử rất lớn.
+
+- Đường đi: dò danh sách user qua LDAP/Kerberos user enum (`kerbrute userenum`), rồi spray qua Kerberos (4771) hoặc NTLM (4625) — ví dụ `crackmapexec <range> -u users.txt -p '<Mật khẩu>@<Năm>!' --continue-on-success`.
+- Password hay đoán theo mùa: cuối năm là `...@2024!`, sau Tết đổi số năm — kẻ tấn công biết điều đó.
+
+**Artifact:**
+
+- 4771/4625 với cùng `Status` (thường `0xC000006A` — sai password) lặp lại trên **nhiều `TargetUserName` khác nhau nhưng cùng một nguồn** (`IpAddress`/`Workstation`).
+- `0xC0000064` (user không tồn tại) xen kẽ — dấu hiệu đang dò danh sách user.
+- Volume cao trong thời gian ngắn, phân bố đều giữa các user (tránh lockout) — khác brute force dồn vào một user.
+- Lockout storm (hàng loạt 4740 account locked) có thể là hệ quả gián tiếp của spray.
+
+**Hardening:**
+
+- Lockout policy cân bằng: đủ chặn brute, không lỏng đến mức spray thoải mái, không gắt đến mức bị lợi dụng DoS.
+- Smart lockout theo IP (Entra ID), MFA cho account đặc quyền.
+- Alert theo nguồn: N lần 4771/4625 sai từ cùng IP trong X phút, bất kể user nào.
+- Honeypot account: bị spray là dương tính tuyệt đối.
+
+## 3.7. Bảng tra nhanh — phần NTLM
 
 | Log / mã | Nghĩa của nó |
 | --- | --- |
@@ -922,11 +943,11 @@ Tham khảo: [Tìm hiểu về kỹ thuật pass the hash | Blog | VNPT Cyber Im
 | DC mở kết nối ra ngoài | coercion — DC không tự làm việc này |
 | `LmCompatibilityLevel=2` | client đang gửi NTLMv1 — hạ cấp |
 
-## 4. AD authorization — DACL, ACE và chuỗi ACL
+# 4. AD authorization — DACL, ACE và chuỗi ACL
 
 Phần 1 đã mô tả cấu trúc security descriptor. Phần này trả lời câu hỏi thực tế hơn: một quyền nhỏ có thể biến thành gì, và chuỗi nào dẫn tới Domain Admin?
 
-### 4.1. Đọc một ACE như đọc một câu
+## 4.1. Đọc một ACE như đọc một câu
 
 Mỗi ACE là một câu trần thuật đơn giản: *ai* (trustee) *được làm gì* (access mask, hoặc extended right) *trên object này* (Allow/Deny), và quyền đó có truyền xuống các object con không (inheritance).
 
@@ -943,7 +964,7 @@ Chỉ cần nắm một quy tắc đọc: nếu `ObjectType` là GUID của exte
 
 Về thứ tự đánh giá: explicit deny → explicit allow → inherited deny → inherited allow. Nói đơn giản, một `Deny` đặt đúng chỗ có thể vô hiệu cả `GenericAll`.
 
-### 4.2. Quyền nhỏ nào mở ra gì
+## 4.2. Quyền nhỏ nào mở ra gì
 
 Cách suy nghĩ đúng khi đọc danh sách quyền không phải là thuộc lòng, mà là hỏi: *quyền này cho mình làm gì trên object, và việc đó có tự nhân bản được không?*
 
@@ -970,7 +991,7 @@ Nó không trực tiếp cho password, nhưng cho phép tự cấp quyền — �
 
 Một ghi chú thực tế về `ForceChangePassword`: reset xong là đăng nhập được luôn, nhưng thao tác này phá phiên/service đang chạy của user. Trong lab mình dùng nó trên service account hoặc account ít dùng, tránh "gãy" môi trường.
 
-### 4.3. Chuỗi ACL — leo thang từng bước
+## 4.3. Chuỗi ACL — leo thang từng bước
 
 Mỗi quyền trên là một viên gạch. Một chuỗi điển hình mà BloodHound sẽ vẽ cho thấy cách các viên gạch nhỏ xếp thành đường đi tới Domain Admin:
 
@@ -1001,7 +1022,7 @@ Không bước nào trong chuỗi là "lỗ hổng". Mỗi bước là một ph�
 > Lưu ý: BloodHound chỉ vẽ những edge nó thu thập được. ACE bị che bởi inheritance, deny ACE hay đường qua group lồng nhau có thể không hiện — không được coi "BloodHound không hiện" là "không tồn tại". Mình luôn đối chiếu `nTSecurityDescriptor` thật khi nghi ngờ.
 > 
 
-### 4.4. AdminSDHolder và SDProp — quyền tự động lan
+## 4.4. AdminSDHolder và SDProp — quyền tự động lan
 
 Đây là một cơ chế ít người hiểu đúng, nên mình ghi lại cẩn thận.
 
@@ -1023,13 +1044,19 @@ Một quyền ghi trên một object lan thành quyền trên toàn bộ nhóm �
 
 Vết để lại: bản ghi thay đổi thuộc tính trên AdminSDHolder (nTSecurityDescriptor bị sửa), rồi là các hậu quả phía sau (thành viên mới vào group, logon lạ). Và vì SDProp chỉ chạy mỗi giờ, persistence này tồn tại qua nhiều lần quét ACL mà admin không để ý — nó "trông như cấu hình chuẩn".
 
-### 4.5. DCSync — chức năng replication
+## 4.5. DCSync — chức năng replication
 
 Các Domain Controller phải đồng bộ dữ liệu với nhau — đó là cách AD hoạt động. Khi DC02 cần cập nhật, nó gọi DC01 bằng giao thức replication (DRSUAPI, hàm `DsGetNCChanges`) và hỏi "cho tôi những gì thay đổi". Trong "những gì thay đổi" có password hash — vì một DC mới cũng cần biết hash để xác thực user.
 
 Chuyện DCSync xảy ra là: attacker tự giới thiệu là một DC và gọi đúng hàm đó. Nếu account của attacker có quyền replication (`DS-Replication-Get-Changes` + `DS-Replication-Get-Changes-All` — hai extended right), DC thật trả dữ liệu như thể đang nói chuyện với đồng nghiệp. Không có lỗi nào được khai thác. Giao thức chạy đúng thiết kế. Công cụ chỉ là `secretsdump.py -just-dc` hay `mimikatz lsadump::dcsync`.
 
 Câu hỏi hai là: *sao DC không biết mình đang nói chuyện với một kẻ mạo danh?* Nó biết — nếu ai đó nhìn. Bản ghi truy cập object trên DC cho phép trả lời câu hỏi "ai vừa yêu cầu replicate", và câu trả lời của DCSync rất dễ nhận diện: người yêu cầu replicate là một user thường từ một workstation, trong khi ngày thường chỉ có `DC01$` và `DC02$` làm việc đó với nhau. 
+
+Những sự kiện cần lọc khi truy vết DCSync — event **4662** ("An operation was performed on an object") trên DC, với:
+
+- `Object Server` = `DS`, `Object Type` = `domainDNS` (domain root object);
+- `Properties` chứa GUID của quyền replication: `1131f6aa-9c07-11d1-f79f-00c04fc2dcd2` (DS-Replication-Get-Changes), `1131f6ad-9c07-11d1-f79f-00c04fc2dcd2` (DS-Replication-Get-Changes-All) hoặc `89e95b76-444d-4c62-991a-0facbeda640c` (Get-Changes-In-Filtered-Set);
+- `Access Mask` = `0x100` (Control Access).
 
 Sau khi lọc ra những sự kiện trên, có thể kiểm tra trường "Account Name". So sánh với một hành vi bình thường trên domain thì trong khi tấn công bằng DCSync, trường này sẽ có giá trị là user thông thường thay vì tên của domain controller.
 
@@ -1039,12 +1066,13 @@ Account Name: DC01$
 Account Domain: CONTOSO
 
 ![img-12.png](images/img-12.png)
+*Hình: Event 4662 trên domain object — Access Mask `0x100`, Properties chứa GUID quyền replication — dấu hiệu DCSync từ account thường (nguồn: VNPT Cyber Immunity).*
 
 Blind spot lớn ở đây: bản ghi "ai vừa truy cập object" chỉ được ghi nếu SACL trên object đó yêu cầu ghi. Nếu SACL trống, bạn thấy hậu quả (password bị đổi, logon lạ) nhưng không thấy hành vi replication nào — động cơ đã chạy và rời đi mà không để dấu ở nơi bạn đang nhìn.
 
 Nếu xác nhận DCSync đã xảy ra: coi như toàn domain đã lộ. Reset `krbtgt` hai lần, reset password các account bị kéo, và điều tra persistence trước khi làm bất cứ việc gì khác — vì thứ kẻ tấn công kéo đi là hash, chúng quay lại mà không cần vào lại network.
 
-### 4.6. SID History và trust
+## 4.6. SID History và trust
 
 `sIDHistory` là thuộc tính sinh ra cho chuyện di trú: khi chuyển user từ domain cũ sang domain mới, user giữ SID cũ để vẫn truy cập được tài nguyên cũ. Trong PAC (mục 2.8), các SID này nằm ở `ExtraSids` — token của user có thêm quyền từ SID cũ.
 
@@ -1054,7 +1082,7 @@ Hàng rào là SID filtering trên trust: khi xác thực đi qua ranh giới do
 
 Vết để lại: các bản ghi "SID history được thêm/xóa" (4765/4766) và bản ghi thay đổi user. Migration xong nên dọn `sIDHistory` — trong thực tế rất ít domain làm việc này, nên đây là một trong những đường persistence tồn tại lâu nhất.
 
-### 4.7. Bảng tra nhanh — phần ACL
+## 4.7. Bảng tra nhanh — phần ACL
 
 | Log | Nghĩa của nó |
 | --- | --- |
@@ -1067,15 +1095,27 @@ Vết để lại: các bản ghi "SID history được thêm/xóa" (4765/4766) 
 
 Thứ tự điều tra quen thuộc: thay đổi (5136) → truy cập (4662) → hậu quả (password reset, thêm member) → sử dụng quyền (logon, ticket). Nếu chỉ có 5136 mà không có 4662 → SACL trống, và đó là câu trả lời cho câu hỏi "vì sao thấy thay đổi mà không thấy ai truy cập".
 
-## 5. ADCS/PKI — chứng chỉ, template và ESC
+# 5. ADCS/PKI — chứng chỉ, template và ESC
 
 ADCS biến chứng chỉ thành credential xác thực. Nếu CA cấp cert sai, attacker không cần password hay hash — chỉ cần cert + private key. Phần 2.5 đã đi qua ESC1 + PKINIT; phần này giải thích cấu trúc bên dưới và nối các ESC còn lại thành một bản đồ.
 
-### 5.1. Certificate template — "khuôn" quyết định ai nhận được gì
+## 5.1. Certificate template — "khuôn" quyết định ai nhận được gì
 
 Khi một user xin cert, CA không quyết định bừa: nó làm theo một template — một object AD quy định hết khuôn của cert sẽ cấp: ai được xin (quyền enroll trong DACL của template), danh tính ghi trong cert là gì (subject/SAN do ai cung cấp), cert dùng để làm gì (EKU), có cần người quản lý duyệt không (approval/RA signature).
 
-Bảng thuộc tính quan trọng, nhưng hãy đọc theo câu chuyện "một request đi qua khuôn":
+Bảng thuộc tính quan trọng của một template:
+
+| Thuộc tính | Quyết định điều gì | Giá trị đáng chú ý |
+| --- | --- | --- |
+| `nTSecurityDescriptor` | ai được enroll/auto-enroll | GenericAll/WriteDacl/ExtendedRight Enroll cho user thường |
+| `msPKI-Certificate-Name-Flag` | subject/SAN do ai cung cấp | `ENROLLEE_SUPPLIES_SUBJECT (0x1)` — điều kiện ESC1 |
+| `pKIExtendedKeyUsage` (EKU) | cert dùng để làm gì | Client Authentication, Any Purpose, Certificate Request Agent |
+| `msPKI-Enrollment-Flag` | duyệt/publish/autoenroll | cần manager approval, autoenroll |
+| `msPKI-RA-Signature` | số chữ ký RA bắt buộc | ≥ 1 — chặn cấp cert tự động |
+| `msPKI-Template-Schema-Version` | schema version của template | v1 không autoenroll, v2+ hỗ trợ |
+| `msPKI-Certificate-Policy` | issuance policy gắn vào cert | OID gắn group — cơ sở của ESC13 |
+
+Nhưng đừng học thuộc bảng — hãy đọc theo câu chuyện "một request đi qua khuôn":
 
 ```
 Request của user đi qua template, lần lượt bị hỏi:
@@ -1086,11 +1126,11 @@ Request của user đi qua template, lần lượt bị hỏi:
 5. "CA có cho publish khuôn này không?" → cấu hình CA
 ```
 
-Điều kiện ESC1 nằm gọn trong câu 2: nếu khuôn trả lời "người xin tự quyết định danh tính" (cờ `ENROLLEE_SUPPLIES_SUBJECT`) và câu 3 cho phép dùng cert để xác thực (EKU Client Authentication), thì một user thường xin được cert "là Administrator" — và câu 4, 5 phải không chặn lại.
+Điều kiện ESC1 nằm gọn trong câu 2 (luồng khai thác đầy đủ đã trình bày ở 2.5): nếu khuôn trả lời "người xin tự quyết định danh tính" (cờ `ENROLLEE_SUPPLIES_SUBJECT`) và câu 3 cho phép dùng cert để xác thực (EKU Client Authentication), thì một user thường xin được cert "là Administrator" — và câu 4, 5 phải không chặn lại.
 
 EKU đáng chú ý: Client Authentication (`1.3.6.1.5.5.7.3.2`) là mục tiêu — cert có EKU này dùng được cho PKINIT; Any Purpose (`2.5.29.37.0`) còn nguy hiểm hơn vì cho mọi mục đích.
 
-### 5.2. Cert được "biến thành" TGT thế nào — PKINIT và mapping
+## 5.2. Cert được "biến thành" TGT thế nào — PKINIT và mapping
 
 PKINIT là pre-authentication bằng chứng chỉ thay cho password (đã mô tả ở 2.5). Vấn đề của KDC là: nhận được cert hợp lệ do CA ký rồi, cert đó "là" account nào? KDC map theo thứ tự các cách:
 
@@ -1101,7 +1141,7 @@ PKINIT là pre-authentication bằng chứng chỉ thay cho password (đã mô t
 
 Cấu hình DC quyết định độ "lỏng" của mapping: `StrongCertificateBindingEnforcement` — 0 là tắt kiểm tra, 2 là yêu cầu binding mạnh. ESC9/ESC10 (mapping lỏng) xoay quanh đúng cấu hình này: cert không có SID extension + binding yếu → cert của user A map sang user B.
 
-### 5.3. ESC4 và ESC7 — khi template/CA nằm trong tay
+## 5.3. ESC4 và ESC7 — khi template/CA nằm trong tay
 
 ESC1 yêu cầu khuôn "sai sẵn". Nhưng nhìn lại chuỗi 5 câu hỏi ở 5.1: khuôn là một object AD, và object AD thì có DACL. Nếu ghi được ACL trên template (ESC4), attacker tự sửa khuôn thành ESC1:
 
@@ -1114,7 +1154,7 @@ WriteDacl/GenericAll trên template
 
 ESC7 còn cao hơn nữa: có vai trò `ManageCA`/`ManageCertificates` trên CA → duyệt request pending, thậm chí bật tùy chọn `EDITF_ATTRIBUTESUBJECTALTNAME2` (ESC6) — tùy chọn này làm mọi template của CA cho phép SAN tùy ý, tức là biến cả CA thành ESC1.
 
-### 5.4. Bản đồ ESC — quy về ba câu hỏi
+## 5.4. Bản đồ ESC — quy về ba câu hỏi
 
 | ESC | Điều kiện cốt lõi |
 | --- | --- |
@@ -1134,7 +1174,7 @@ ESC7 còn cao hơn nữa: có vai trò `ManageCA`/`ManageCertificates` trên CA 
 > Mình tóm ESC lại thành ba câu hỏi thay vì nhớ 15 tên: ai kiểm soát subject/SAN, ai kiểm soát template/CA, cert được map sang account nào? Mọi ESC đều rơi vào một trong ba câu.
 > 
 
-### 5.5. Vết để lại — và vì sao cert là đường persistence tốt
+## 5.5. Vết để lại — và vì sao cert là đường persistence tốt
 
 Một case thực tế mà Microsoft MSRC công bố (10/2026) khớp gần như từng bước với lab: hai vụ xâm nhập bắt đầu bằng social engineering + remote access, nhưng tách nhánh ở lớp chứng chỉ — vụ một dùng template dính ESC1 để xin cert của account đặc quyền rồi DCSync; vụ hai dùng PetitPotam ép DC xác thực, relay sang AD CS web enrollment (ESC8), xin cert của `DC$` rồi PKINIT. Microsoft rút ra một nhận xét đáng ghi lại nguyên văn ý: reset password của user hay cài lại máy trạm đầu tiên đều không thu hồi được cert đã cấp, cũng không vô hiệu được ticket đã phát. Cert là một credential sống lâu hơn mọi credential khác trong chuỗi.
 
@@ -1145,11 +1185,11 @@ Vết để lại trên CA là sạch nhất, vì CA là máy ít khi bị đụ
 - Trên DC sau đó: một lần xin vé đầu tiên bằng chứng chỉ (PKINIT) cho account đặc quyền, từ IP lạ.
 - Trong log IIS (nếu đi đường web enrollment): POST tới `/certsrv/certfnsh.asp`.
 
-## 6. Xác thực dịch vụ — SMB, RPC, MSSQL, RDP, IIS, WinRM
+# 6. Xác thực dịch vụ — SMB, RPC, MSSQL, RDP, IIS, WinRM
 
 Cùng một credential (ticket hay NT hash) đi được qua nhiều giao thức. Phần này ghi lại cấu trúc xác thực của từng dịch vụ và vì sao cùng một quyền lại mở ra nhiều kiểu tấn công khác nhau.
 
-### 6.1. SMB — share, named pipe và PsExec
+## 6.1. SMB — share, named pipe và PsExec
 
 SMB là giao thức truy cập file/share, nhưng điều đáng chú ý không phải file — mà là named pipe. Trên share đặc biệt `IPC$` nằm các pipe có tên: `svcctl` (điều khiển service), `samr` (quản lý tài khoản), `lsarpc`, `winreg` (registry), `spoolss` (máy in). Mỗi pipe là một cửa vào một cơ chế của Windows. Cả kỹ thuật Remote Execution trong lab đều đi qua các cửa này.
 
@@ -1167,7 +1207,7 @@ Vết để lại ở từng bước: bước 2 là ghi file vào share, bước
 
 Câu hỏi mình từng tự hỏi: *SMB signing bật rồi sao PsExec vẫn chạy được?* Vì signing chặn relay, không chặn xác thực hợp lệ. Attacker dùng credential thật (hash hoặc password) thì signing ký bình thường — PsExec chạy đều. Ký giấy xác nhận thì khó giả, nhưng giấy của chính anh ta thì ký thoải mái. (Vì PsExec sử dụng SMB cho mục đích truyền tải và quản trị từ xa, không phải mặc định để khai thác lỗ hổng SMB Signing.)
 
-### 6.2. RPC — cánh cửa sau của Windows
+## 6.2. RPC — cánh cửa sau của Windows
 
 RPC chạy trên hai "lối vào": named pipe qua SMB (port 445) và TCP (endpoint mapper port 135 hỏi trước "interface X ở port nào", rồi nối sang port động). Các interface quan trọng nhất, và chuyện gì có thể làm qua từng cái:
 
@@ -1182,7 +1222,7 @@ RPC chạy trên hai "lối vào": named pipe qua SMB (port 445) và TCP (endpoi
 
 Chỉ mục cuối bảng (coercion, đã nói ở 3.4) là đáng nhớ nhất: PrinterBug/PetitPotam lợi dụng interface mặc định bật trên Windows Server để ép computer account của DC xác thực NTLM ra ngoài. Cũng vì vậy, hardening đơn giản nhất là tắt Print Spooler trên DC — một dịch vụ ít khi cần trên DC mà lại là cửa coercion.
 
-### 6.3. MSSQL — impersonation và xp_cmdshell
+## 6.3. MSSQL — impersonation và xp_cmdshell
 
 MSSQL nhận hai kiểu xác thực: SQL login (password riêng của SQL, gửi qua TDS — cần TLS để không lộ) và Windows auth (SSPI — Kerberos/NTLM). Quyền xếp tầng: Login (server-level) → server role (`sysadmin` là trùm cuối) → Database User → db role.
 
@@ -1200,7 +1240,7 @@ User có IMPERSONATE trên sa
 
 Vết để lại rất rõ vì phá vỡ một nguyên tắc: database server không sinh ra shell. Trong log process sẽ thấy `sqlservr.exe` là cha của `cmd.exe`/`powershell.exe` — process tree này không có lý do tồn tại trong ngày thường, là tín hiệu sạch nhất; kèm PowerShell script block nếu lệnh chạy bằng PowerShell.
 
-### 6.4. RDP — NLA, CredSSP và Credential Manager
+## 6.4. RDP — NLA, CredSSP và Credential Manager
 
 RDP xác thực trước khi có session bằng NLA/CredSSP (TLS + SSPI, Kerberos hoặc NTLM). Không có NLA, màn hình logon tiếp cận được từ mạng — NLA vừa giảm bề mặt, vừa cho phép giám sát ai đang xin vào.
 
@@ -1211,7 +1251,7 @@ Hai chuyện đáng ghi về RDP trong lab:
 
 Vết để lại: logon type 10 (RemoteInteractive) kèm event riêng của Terminal Services cho "ai vừa xác thực RDP"; session hijack thì thấy session reconnect không đi kèm xác thực mới.
 
-### 6.5. IIS — app pool identity và web shell
+## 6.5. IIS — app pool identity và web shell
 
 IIS nhận request qua HTTP.sys, xử lý trong worker process `w3wp.exe`, và process này chạy dưới identity của application pool. Identity đó quyết định web shell nguy hiểm tới đâu: `LocalSystem` thì web shell gần bằng SYSTEM; `ApplicationPoolIdentity` (`IIS AppPool\<name>`) thì quyền thấp hơn, nhưng vẫn đọc web.config (có connection string — tức là credential của database), kết nối DB, và leo thang local.
 
@@ -1219,18 +1259,18 @@ Web shell chỉ là: tìm chức năng upload không kiểm tra extension/conten
 
 Vết để lại, lại một lần nữa, là process tree: `w3wp.exe` → `cmd.exe`/`powershell.exe`/`csc.exe`. Một web server sinh ra shell là có chuyện. Kèm Sysmon ghi file mới trong `wwwroot`, và log IIS cho thấy POST tới file `.aspx` với User-Agent lạ.
 
-### 6.6. WinRM — PowerShell remoting
+## 6.6. WinRM — PowerShell remoting
 
 WinRM chạy WS-Management trên port 5985 (HTTP) / 5986 (HTTPS), auth bằng `Negotiate` (Kerberos trước, NTLM fallback). Process đích là `wsmprovhost.exe` — thấy process này là biết có remoting, kèm PowerShell logging (4103/4104) ghi lại nội dung script nếu chưa bị tắt.
 
 > Quy tắc nhỏ rút ra từ cả mục này khi đọc log dịch vụ: process tree bất thường đáng tin hơn event đơn lẻ. `w3wp.exe → cmd.exe`, `sqlservr.exe → cmd.exe`, `PSEXESVC → powershell.exe` — service nào sinh ra shell là có chuyện. Vết này cũng khó giả hơn: attacker có thể đổi tên tool, nhưng không đổi được việc process con của ai.
 > 
 
-## 7. Credential storage — LSASS, DPAPI, SYSVOL, LAPS
+# 7. Credential storage — LSASS, DPAPI, SYSVOL, LAPS
 
 Credential bị lộ ở đâu thì xác thực bị lợi dụng ở đó. Phần này trả lời: credential nằm ở đâu, dạng gì, dùng lại thế nào — tức là "giai đoạn 1" trong cách chia hai giai đoạn của bài Pass the Hash (VNPT): trước khi PtH hay pass-the-ticket, phải có chỗ lấy material.
 
-### 7.1. LSASS, SAM và SECURITY
+## 7.1. LSASS, SAM và SECURITY
 
 Ba kho credential trên mỗi máy Windows:
 
@@ -1242,13 +1282,13 @@ Một provider trong LSASS đáng nhắc riêng: `wdigest` lưu plaintext passwo
 
 Vết để lại của hành vi dump: LSASS là process bảo vệ, một tiến trình khác mở nó với quyền đọc là hành vi đặc trưng của công cụ dump — Sysmon ghi lại toàn bộ "tiến trình nào vừa mở tiến trình nào với quyền gì", và đó là tín hiệu sạch nhất. Kèm các file `.dmp` xuất hiện trong thư mục temp nếu attacker dump ra file. Credential Guard cô lập secret khỏi LSASS thường, nhưng không che hết (một số credential delegation vẫn lộ).
 
-### 7.2. DPAPI và Credential Manager
+## 7.2. DPAPI và Credential Manager
 
 DPAPI là cơ chế Windows dùng để mã hóa các secret của user (password lưu trong browser, credential trong Credential Manager...), bằng một masterkey gắn với user. Câu hỏi bảo mật chỉ có một: masterkey được bảo vệ bằng gì? Bằng password/NT hash của chính user đó. Nghĩa là có hash của user là giải mã được toàn bộ secret của user — attacker không cần biết password.
 
 Về vận hành, chỗ đắt nhất là Credential Manager (`cmdkey /list`): nơi RDP credential dạng `TERMSRV/castelblack` nằm. Bài VNPT về PtH kể đúng câu chuyện này: có hash của admin trên một máy → PtH sang máy khác → dump tiếp → lây lan. Credential Manager là nhiên liệu của chuỗi lây lan đó.
 
-### 7.3. SYSVOL, GPP, script và description
+## 7.3. SYSVOL, GPP, script và description
 
 Ba chỗ "password nằm trong file" trên domain:
 
@@ -1256,19 +1296,31 @@ Ba chỗ "password nằm trong file" trên domain:
 - Script trong SYSVOL: script startup/logon có thể chứa credential. Kiểu hay gặp: `ConvertTo-SecureString -Key $key` — mà `$key` nằm ngay trong file thì coi như plaintext.
 - Description: thuộc tính `description`/`info` của user đôi khi chứa password "tạm" — bất kỳ user nào đọc được object là đọc được password (`ldapsearch`, PowerView). Khó phát hiện vì đây là đọc hợp lệ; LDAP query logging có kiểm soát hoặc honeypot là cách bù.
 
-### 7.4. LAPS
+## 7.4. LAPS
 
 LAPS giải quyết đúng một vấn đề: password reuse của local admin. Nó đặt password ngẫu nhiên riêng cho từng máy, lưu vào thuộc tính của computer object (`ms-Mcs-AdmPwd` bản legacy / `msLAPS-Password` bản mới có cả mã hóa). Vấn đề bảo mật còn lại là ai được đọc password — đó là một extended right trên computer object. Nếu user thường đọc được, user đó có local admin máy đó. Kiểm tra bằng BloodHound hoặc LDAP; vết để lại là bản ghi truy cập object với quyền đọc LAPS (nếu SACL bật) và logon local admin sau đó.
 
-## 8. GPO — cấu trúc, quyền và abuse
+## 7.5. NTDS.dit — database của domain
+
+`ntds.dit` là database AD trên DC (mặc định `%SystemRoot%\NTDS\ntds.dit`) — bên trong là mọi object kèm password hash của toàn domain: tương đương SAM của local nhưng phạm vi là cả domain. File bị khóa bởi ESE nên không copy trực tiếp được khi AD đang chạy; các đường lấy phổ biến:
+
+- `ntdsutil` — công cụ chính chủ: tạo IFM (Install From Media) media chứa cả hash. Đáng lưu ý nhất vì `ntdsutil` là binary signed của Windows — living-off-the-land, không cần drop công cụ lạ.
+- `vssadmin`/`diskshadow` — tạo Volume Shadow Copy rồi trích `ntds.dit` + hive `SYSTEM` (cần để giải mã).
+- DCSync (4.5) — không đụng tới file, chỉ gọi API replication; "lấy NTDS.dit" mà không chạm file.
+
+**Artifact:** 4688 với `ntdsutil`/`vssadmin`/`diskshadow` chạy trên DC (không có lý do xuất hiện trong ngày thường); event tạo/xóa shadow copy; truy cập file NTDS (nếu SACL bật); kèm sau đó là hoạt động giải mã hoặc DCSync từ nguồn lạ.
+
+**Hardening:** DC là Tier 0 — EDR trên DC, alert mọi thực thi `ntdsutil`/`vssadmin`, không cho user thường logon DC, giám sát truy cập `%SystemRoot%\NTDS`.
+
+# 8. GPO — cấu trúc, quyền và abuse
 
 GPO là cách AD phân phối cấu hình và chạy code trên máy. Một câu quy đổi cần nhớ: quyền sửa GPO ≈ quyền thực thi trên mọi máy mà GPO áp dụng — và nếu GPO link tới domain hay OU chứa DC, thì đó là quyền thực thi trên DC.
 
-### 8.1. Cấu trúc một GPO
+## 8.1. Cấu trúc một GPO
 
 GPO gồm hai phần: object AD (`CN={GUID},CN=Policies,CN=System`) và thư mục file trong SYSVOL (`\\domain\SYSVOL\domain\Policies\{GUID}`, do `gPCFileSysPath` trỏ tới). Client định kỳ so versionNumber (trong `GPT.INI`) để biết có cần refresh hay không, rồi đọc và áp dụng — trong đó có các thư mục script chạy khi boot/logon và các Preferences.
 
-### 8.2. Quyền GPO và đường tấn công
+## 8.2. Quyền GPO và đường tấn công
 
 | Quyền | Ý nghĩa | Hệ quả |
 | --- | --- | --- |
@@ -1295,7 +1347,7 @@ Phân biệt hay nhầm: `GpoApply` chỉ cho áp dụng; muốn sửa phải l�
 
 Vết để lại: bản ghi thay đổi trên GPO object và trên OU/domain (nếu `gPLink` đổi), ghi file vào SYSVOL, rồi trên máy đích là script/task chạy và các process con của nó, kèm log Group Policy processing ghi việc client vừa áp dụng policy.
 
-### 8.3. Câu hỏi kiểm tra — GPO
+## 8.3. Câu hỏi kiểm tra — GPO
 
 1. GPO lưu ở đâu trong AD và SYSVOL?
 2. `GpoApply` khác `GpoEditDeleteModifySecurity` chỗ nào?
@@ -1304,9 +1356,9 @@ Vết để lại: bản ghi thay đổi trên GPO object và trên OU/domain (n
 
 ---
 
-## 9. Ma trận tấn công → artifact → ATT&CK
+# 9. Ma trận tấn công → artifact → ATT&CK
 
-### 9.1. Bảng tra nhanh (có mapping MITRE ATT&CK)
+## 9.1. Bảng tra nhanh (có mapping MITRE ATT&CK)
 
 | # | Kỹ thuật | Vết để lại | ATT&CK |
 | --- | --- | --- | --- |
@@ -1340,7 +1392,7 @@ Vết để lại: bản ghi thay đổi trên GPO object và trên OU/domain (n
 > Lưu ý khi dùng bảng này: một vết đơn lẻ hiếm khi đủ để kết luận. Xin vé RC4 có thể là Kerberoasting hoặc chỉ là ứng dụng cũ; cần baseline theo service/tài khoản/IP. Các mapping không có technique riêng (ACL chain, RBCD) được map theo hiệu ứng — nói rõ điều này khi trình bày, đừng khẳng định ID sai.
 > 
 
-### 9.2. Cây quyết định "chỉ có một vết"
+## 9.2. Cây quyết định "chỉ có một vết"
 
 ```
 xin vé đầu tiên, không pre-auth        → AS-REP Roasting
@@ -1359,9 +1411,9 @@ nhật ký bị xóa                         → evidence tampering
 
 ---
 
-## 10. Detection engineering
+# 10. Detection engineering
 
-### 10.1. Audit policy ≠ SACL
+## 10.1. Audit policy ≠ SACL
 
 Audit policy là công tắc cấp "loại sự kiện": "tôi muốn ghi lại mọi lần ai đó truy cập object AD". Bật một lần, áp dụng toàn domain.
 
@@ -1379,4 +1431,111 @@ SACL là công tắc cấp từng object: chính object này ghi lại truy cậ
 
 Hệ quả thực tế trong lab, và cũng là câu chuyện của rất nhiều môi trường thật: thấy bản ghi "thuộc tính bị sửa" (5136) mà không thấy bản ghi "ai truy cập" (4662) → SACL trống trên object đó. Với DCSync thì blind spot này nguy hiểm nhất: thấy hậu quả (password bị đổi, logon lạ) nhưng không thấy hành vi replication — động cơ đã chạy và rời đi. Đó là lý do khuyến nghị là bật SACL cho các object Tier 0.
 
-###
+## 10.2. Đọc event trong ngữ cảnh — baseline và correlation
+
+Mọi bảng artifact ở trên đều có chung một điều kiện ngầm: "bất thường so với ngày thường". Không có định nghĩa "ngày thường" thì không có "bất thường" — đó là baseline. Ba chiều baseline tối thiểu:
+
+- **Account × Service:** thường thì ai xin ticket của service nào. 4769 RC4 cho `sql_svc` vào 2 giờ sáng từ máy chưa từng thấy là khác hẳn 4769 RC4 cho chính service đó từ web server chạy nightly job.
+- **IP × Host:** nguồn xin vé, nguồn đăng nhập. DCSync bị phát hiện không phải vì 4662 hiếm, mà vì requester là user thường trên workstation thay vì `DC02$`.
+- **Thời gian:** tần suất. Kerberoasting là kỹ thuật dựa trên volume: một 4769 RC4 là nhiễu, 50 4769 RC4 cho 50 SPN khác nhau trong 5 phút là campaign.
+
+Correlation ghép nhiều vết thành một câu chuyện. Một số rule dạng AND đáng nhớ:
+
+- 4624 type 3/10 (dùng ticket) mà **không có** 4768/4769 tương ứng trước đó → Golden/Silver Ticket.
+- 4769 RC4, `ServiceName` không kết thúc bằng `$`, volume cao theo một source → Kerberoasting.
+- 4662 có Properties chứa GUID replication **và** Account Name không phải computer account → DCSync.
+- 5136 trên `msDS-AllowedToActOnBehalfOfOtherIdentity` / `msDS-KeyCredentialLink` / `msDS-AllowedToDelegateTo`, **hoặc** 4741 máy mới join trong cùng cửa sổ thời gian → đang dựng delegation attack.
+- DC mở kết nối ra ngoài + IIS trên CA nhận NTLM + PKINIT cho `DC$` từ IP lạ → chuỗi coercion → ESC8.
+
+Cách đánh giá thực dụng: rủi ro tăng theo số tín hiệu độc lập trùng thời gian trên cùng host/user — một tín hiệu đơn lẻ là medium, đủ 3–4 tín hiệu là critical.
+
+## 10.3. Log clearing — khi nhật ký biến mất
+
+Người tấn công chuyên nghiệp dọn vết (T1070.001 — Clear Windows Event Logs):
+
+- `wevtutil cl Security` hoặc Clear Log trong Event Viewer → Security log mất toàn bộ, chỉ còn lại Event **1102** ("The audit log was cleared") — event đầu tiên của log mới.
+- System log bị xóa → Event **104** ("The System log file was cleared").
+- Kèm theo có thể là Sysmon service stop/uninstall và những khoảng trống lớn trong timeline.
+
+Điểm mấu chốt: 1102 là vết *của* hành vi xóa — nó không thể bị xóa theo vì nó nằm trong chính log mới sau khi xóa. Nhìn ở hai chỗ:
+
+1. **Trên máy:** 1102/104 + khoảng trống thời gian bất thường trong timeline + volume log sụt đột ngột.
+2. **Ngoài máy:** nếu log được forward về SIEM (WEF/agent), bản gốc vẫn còn ở collector — so sánh "SIEM có, endpoint không có" là bằng chứng tamper rõ ràng.
+
+Hardening: forward log ra ngoài máy gần-realtime (chỉ giữ log trên endpoint là để attacker quyết định mình thấy gì), hạn chế quyền clear log, alert ngay khi 1102/104 xuất hiện.
+
+## 10.4. Checklist detection — lab đủ đệm chưa
+
+Trước khi chạy attack, đi qua checklist này; thiếu một dòng thì artifact tương ứng sẽ không xuất hiện và lab sẽ "không thấy gì" mà không có lỗi nào rõ ràng:
+
+- [ ] Audit policy: Directory Service Access + Directory Service Changes (4662/5136), Logon/Logoff (4624/4625), Kerberos (4768/4769), Account Management, System Events (1102).
+- [ ] SACL trên object Tier 0 (domain root, AdminSDHolder, các group đặc quyền, computer object).
+- [ ] Sysmon với config ghi ProcessAccess vào lsass, FileCreate `.dmp`, registry SAM, service install.
+- [ ] Log forwarding về SIEM (hoặc tối thiểu: ghi rõ log chỉ nằm trên endpoint).
+- [ ] Baseline: đã ghi lại một ngày "bình thường" cho 4769/4624/4662 trước khi attack.
+- [ ] Với ADCS: bật audit "issue and manage certificates" trên CA (4886/4887) — không bật thì ESC1 không để vết trên CA.
+
+# 11. Tài liệu tham khảo
+
+**Đặc tả & tài liệu gốc**
+
+- RFC 4120 — The Kerberos Network Authentication Service (V5).
+- MS-SFU — Service for User to Proxy (S4U2Self/S4U2Proxy, delegation).
+- MS-KILE — Kerberos Protocol Extensions.
+- Microsoft Learn — Windows Security auditing: 4624, 4662, 4768, 4769, 5136, 4656.
+- Microsoft MSRC — Security blog (case study ADCS 10/2026; EPA mặc định cho AD CS trên Windows Server 2025, thông báo 12/2024).
+
+**Nghiên cứu tấn công**
+
+- Elad Shamir — *Wagging the Dog: Abusing Resource-Based Constrained Delegation* (nền tảng RBCD).
+- Will Schroeder, Lee Christoperson — *Certified Pre-Owned: Abusing Active Directory Certificate Services* (SpecterOps; nguồn gốc chuỗi ESC).
+- SpecterOps — BloodHound / SharpHound.
+- The Hacker Recipes — Kerberos, NTLM, ADCS.
+
+**Bài viết tiếng Việt (đã trích trong bài)**
+
+- VNPT Cyber Immunity — [Kỹ thuật Attacking Kerberos: AS-REP Roasting](https://sec.vnpt.vn/tin-tuc/blog/ky-thuat-attacking-kerberos-as-rep-roasting).
+- VNPT Cyber Immunity — [Kerberos Unconstrained Delegation Attack trong Active Directory](https://sec.vnpt.vn/tin-tuc/blog/kerberos-unconstrained-delegation-attack).
+- VNPT Cyber Immunity — [Tìm hiểu về kỹ thuật Pass the Hash](https://sec.vnpt.vn/tin-tuc/blog/pth).
+
+**Lab & công cụ**
+
+- Orange Cyberdefense — [Game of Active Directory (GOAD)](https://github.com/Orange-Cyberdefense/GOAD) — môi trường lab của bài này.
+- Impacket, Rubeus, Certipy, BloodHound, hashcat.
+
+# 12. Phụ lục — thuật ngữ & checklist
+
+### Thuật ngữ
+
+| Thuật ngữ | Nghĩa ngắn |
+| --- | --- |
+| KDC | Key Distribution Center — dịch vụ cấp vé trên DC, gồm AS + TGS |
+| AS / TGS | Authentication Server (cấp TGT) / Ticket-Granting Service (cấp service ticket) |
+| TGT / TGS | Ticket Granting Ticket (vé gốc) / service ticket (vé cho một service) |
+| PAC | Privilege Attribute Certificate — phần "quyền" đính trong vé, do KDC tạo và ký |
+| SPN | Service Principal Name — định danh của một service instance |
+| Principal | Mọi thứ được cấp quyền trong AD: user, computer, group, service account |
+| SID / RID | Security Identifier / phần cuối định danh object trong domain |
+| `sIDHistory` | Thuộc tính chứa SID cũ khi migrate; trong PAC nằm ở `ExtraSids` |
+| NT hash | MD4(password) — thứ Windows lưu và dùng cho NTLM/PtH |
+| Pre-authentication | Bước client chứng minh mình biết khóa trước khi nhận AS-REP |
+| PKINIT | Pre-authentication bằng certificate thay cho password |
+| Delegation | Cơ chế cho phép service xin vé thay mặt user |
+| RBCD | Resource-Based Constrained Delegation — cấu hình đặt trên object đích |
+| Coercion | Ép một máy (thường DC) chủ động xác thực tới attacker (PrinterBug, PetitPotam) |
+| Relay | Chuyển tiếp handshake NTLM sang server khác |
+| PtH / PtT | Pass the Hash / Pass the Ticket — dùng lại hash/ticket không cần password |
+| DCSync | Giả làm DC để kéo database hash qua DRSUAPI |
+| DACL / SACL / ACE | Danh sách allow-deny / danh sách audit / một entry trong hai danh sách đó |
+| ESC1–ESC14 | Các misconfiguration của AD CS cho phép leo thang qua certificate |
+| gMSA | Group Managed Service Account — password 240 ký tự, tự rotate |
+| LAPS | Local Administrator Password Solution — password local admin riêng cho từng máy |
+
+### Checklist dựng lab
+
+- [ ] Topology GOAD-Light: 2 DC (2 domain con), 1 workstation, 1 Kali, 1 Splunk.
+- [ ] Snapshot trước mỗi phase — rollback nhanh khi phá hỏng môi trường.
+- [ ] Audit policy + SACL + Sysmon deploy xong **trước** attack đầu tiên.
+- [ ] Kiểm tra log flow: chạy PsExec thử, phải thấy đủ 5140/7045/4688 trên SIEM.
+- [ ] Ghi lại baseline một ngày hoạt động bình thường.
+- [ ] Sau mỗi attack: đối chiếu artifact với bảng 9.1 — thiếu vết nào thì quay lại kiểm tra audit/SACL trước khi kết luận.
